@@ -258,7 +258,7 @@ public sealed class FlowTests {
 
     // Assert: tested, saved, and shown in the row of the proxy, which is the selected one.
     await tui.WaitFor(CommonText.Saved);
-    Assert.Equal(Proxy, await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Equal(Proxy, await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
     await Shown(tui, PageId.Settings);
     await tui.WaitFor(SettingsText.GithubProxyDetail);
     Assert.Matches($@"{SettingsText.GithubProxy}\s+{Proxy}", tui.Screen);

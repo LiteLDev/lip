@@ -104,9 +104,8 @@ public sealed class ClientServerSetup : IServerSetup {
         workspace, acceptRosettaLicense: false, assumeYes: false, GameConsent.License,
         run.AcceptEula);
     try {
-      bool ignoreScripts = await workspace.IgnoreScriptsAsync(false, run.Token);
       await run.Engine.SetupAsync(
-          request, new OperationOptions(DryRun: false, IgnoreScripts: ignoreScripts), run.Token);
+          request, new OperationOptions(), run.Token);
       return PlanOutcome.Empty;
     }
     finally {

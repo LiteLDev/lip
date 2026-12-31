@@ -204,7 +204,7 @@ public sealed class GetModsPage : Page {
     LipWorkspace client = Context.Client;
     Context.Background(
         async () => {
-          Engine engine = await client.OpenEngineAsync();
+          Engine engine = client.OpenEngine();
           GameVersion? game = await engine.GameAsync();
           IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
           return (game, packages);
@@ -684,7 +684,7 @@ public sealed class GetModsPage : Page {
     Context.RunOperation(
         mod.Name,
         async ct => {
-          Engine engine = await client.OpenEngineAsync(ct);
+          Engine engine = client.OpenEngine();
           GameVersion? game = await engine.GameAsync(ct);
           IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(ct);
           string? loader = packages.FirstOrDefault(p => GameSetup.IsLoaderRepository(p.Id))?.Version;
@@ -727,9 +727,8 @@ public sealed class GetModsPage : Page {
 
           LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
           try {
-            bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
             await run.Engine.InstallAsync(
-                [package], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+                [package], new OperationOptions(), run.Token);
             return PlanOutcome.Empty;
           }
           finally {

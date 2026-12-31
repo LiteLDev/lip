@@ -242,7 +242,7 @@ public sealed class WorkspacePage : Page {
   }
 
   private static async Task<Info> ReadInfo(LipWorkspace client, IFileSystem fileSystem, string path) {
-    Engine engine = await client.OpenEngineAsync();
+    Engine engine = client.OpenEngine();
     GameVersion? game = await engine.GameAsync();
     IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
     bool? restart = null;

@@ -39,13 +39,6 @@ internal static partial class GithubProxyHelper {
   [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$")]
   private static partial Regex UriSyntax();
 
-  /// The proxy that the GitHub requests go through (protocol/config.toml.5.scd, "User
-  /// configuration"): when github_proxy is configured (value is not null), its value, where ""
-  /// sends them directly; when it is not, Automatic when the user is in mainland China, and ""
-  /// (directly) otherwise. inMainlandChina is called only when github_proxy is not configured.
-  public static string Effective(string? value, Func<bool> inMainlandChina) =>
-      value ?? (inMainlandChina() ? Automatic : "");
-
   /// Validates and normalises a GitHub proxy that a user typed into a settings page, as the
   /// launchers do: white space around it is trimmed; an empty value selects Default (the
   /// settings' "restore the default"); otherwise it must be an absolute http or https URL with a

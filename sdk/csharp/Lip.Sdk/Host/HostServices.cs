@@ -9,4 +9,5 @@ public sealed record HostServices(
     IReporter? Reporter = null,
     IConfirmer? Confirmer = null,
     IAssetHandler? AssetHandler = null,
-    ISourceProvider? SourceProvider = null);
+    ISourceProvider? SourceProvider = null,
+    IConfigProvider? ConfigProvider = null);

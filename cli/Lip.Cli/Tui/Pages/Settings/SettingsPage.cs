@@ -551,7 +551,7 @@ public sealed class SettingsPage : Page {
         SettingsText.ClearCache, SettingsText.ClearCacheQuestion, SettingsText.Clear,
         () => Context.RunOperation(
             SettingsText.ClearCache,
-            async ct => await (await client.OpenEngineAsync(ct)).CacheCleanAsync(ct),
+            async ct => await client.OpenEngine().CacheCleanAsync(ct),
             done => Context.ShowResult(
                 SettingsText.ClearCache, done, SettingsText.CacheCleared)));
   }

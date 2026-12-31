@@ -185,7 +185,7 @@ public sealed class ModConfigEditor {
     string root = client.WorkspaceRoot;
     Context.Background(
         async () => {
-          Engine engine = await client.OpenEngineAsync();
+          Engine engine = client.OpenEngine();
           IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
           SortedSet<string> modNames = new(StringComparer.OrdinalIgnoreCase);
           foreach (InstalledPackage pkg in packages) {

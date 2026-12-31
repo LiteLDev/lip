@@ -11,8 +11,6 @@ public interface IEnvironment {
 
   string Platform { get; }
 
-  string ConfigDir { get; }
-
   string CacheDir { get; }
 
   string DataDir { get; }

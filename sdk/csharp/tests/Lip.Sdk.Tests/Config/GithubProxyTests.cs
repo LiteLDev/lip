@@ -131,9 +131,8 @@ public class GithubProxyTests {
   [InlineData(null, false, "")]
   [InlineData("", true, "")]
   [InlineData("https://p.example", true, "https://p.example")]
-  public void Effective_ConfiguredValueElseTheRegion(string? value, bool inChina, string expected) {
-    bool asked = false;
-    Assert.Equal(expected, GithubProxy.Effective(value, () => asked = inChina));
-    Assert.Equal(value is null && inChina, asked);
-  }
+  public void Effective_ConfiguredValueElseTheRegion(string? value, bool inChina, string expected) =>
+      Assert.Equal(
+          expected,
+          Lip.Sdk.Config.Config.EffectiveGithubProxy(value, value is not null, inChina));
 }

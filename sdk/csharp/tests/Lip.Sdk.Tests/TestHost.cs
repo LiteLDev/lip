@@ -7,8 +7,7 @@ namespace Lip.Sdk.Tests;
 
 /// The host of the SDK in the tests (Host.IEnvironment): the directories of lip as the platform
 /// conventions place them for the user that runs the tests (protocol/lip-userspace.7.scd,
-/// "Directories"), and the environment variables of the process. It has no time zone or locale:
-/// the tests decide the region (TestRegion).
+/// "Directories"), and the environment variables of the process. It has no time zone or locale.
 internal sealed class TestEnvironment : IEnvironment {
   private static readonly HttpMessageHandler s_transport = new SocketsHttpHandler {
     UseProxy = true,
@@ -21,10 +20,6 @@ internal sealed class TestEnvironment : IEnvironment {
   public string UserAgent => "lip";
 
   public string Platform => "win-x64";
-
-  public string ConfigDir => OperatingSystem.IsWindows()
-      ? Path.Join(Folder(Environment.SpecialFolder.ApplicationData), "lip")
-      : Path.Join(XdgHome("XDG_CONFIG_HOME", ".config"), "lip");
 
   public string CacheDir => OperatingSystem.IsWindows()
       ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "Cache")
@@ -63,8 +58,6 @@ internal sealed class TestEnvironment : IEnvironment {
 
 /// The directories of lip in the tests (TestEnvironment).
 internal static class LipDirectories {
-  public static string Config => HostEnvironment.Current.ConfigDir;
-
   public static string Cache => HostEnvironment.Current.CacheDir;
 
   public static string Data => HostEnvironment.Current.DataDir;

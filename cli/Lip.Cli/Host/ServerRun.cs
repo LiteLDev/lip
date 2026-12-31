@@ -96,7 +96,7 @@ public static class ServerRun {
   private static async Task<int> RunServer(
       LipWorkspace workspace, ServerSession session, ServerRunOptions options) {
     string root = workspace.WorkspaceRoot;
-    Engine engine = await workspace.OpenEngineAsync();
+    Engine engine = workspace.OpenEngine();
     await engine.RecoverAsync();
     StateFile? state = PackageFile.ReadState(root);
     if (state is { Side: not "server" }) {

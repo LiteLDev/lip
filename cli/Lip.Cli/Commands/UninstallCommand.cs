@@ -38,13 +38,13 @@ public class UninstallCommand(LipWorkspace workspace, IUserInteraction userInter
 
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    LipClients.UseOptions(_workspace, settings.AcceptRosettaLicense, settings.Yes);
-    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
-    bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
+    LipClients.UseOptions(
+        _workspace, settings.AcceptRosettaLicense, settings.Yes, dryRun: settings.DryRun);
+    Engine engine = _workspace.OpenEngine();
     using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
     await engine.UninstallAsync(
         settings.Packages,
-        new OperationOptions(settings.DryRun, ignoreScripts),
+        new OperationOptions(settings.DryRun, settings.NoHooks),
         cancellationToken);
     if (settings.DryRun) {
       await _userInteraction.PrintInfo("Dry run: nothing was changed.");

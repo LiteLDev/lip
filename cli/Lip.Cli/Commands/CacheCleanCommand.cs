@@ -15,7 +15,7 @@ public class CacheCleanCommand(LipWorkspace workspace, IUserInteraction userInte
 
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    Engine engine = _workspace.OpenEngine();
     await engine.CacheCleanAsync(cancellationToken);
     await _userInteraction.PrintSuccess("Cache cleaned successfully.");
     return 0;

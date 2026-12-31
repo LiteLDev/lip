@@ -41,7 +41,7 @@ public sealed class Engine {
   private readonly IFileSystem _fs;
   private readonly HostServices _host;
   private readonly IUserInteraction _ui;
-  private readonly NetworkCache _network;
+  private NetworkCache _network;
   private readonly CacheService _cache;
 
   internal Engine(IFileSystem fs, string workspace, EngineOptions options, HostServices host) {
@@ -52,9 +52,7 @@ public sealed class Engine {
     Options = options;
     _ui = new ReporterUserInteraction(host.Reporter);
     _cache = new CacheService(fs, _ui, host.Environment.CacheDir);
-    string? proxy = options.GithubProxy;
-    Url? proxyUrl = string.IsNullOrEmpty(proxy) ? null : Url.Parse(proxy);
-    _network = new NetworkCache(proxy, proxyUrl, host.Environment);
+    _network = new NetworkCache(options.GithubProxy ?? "", host.Environment);
   }
 
   internal string Workspace { get; }
@@ -67,16 +65,16 @@ public sealed class Engine {
       IReadOnlyList<string> requests,
       bool update,
       CancellationToken cancellationToken = default) =>
-      Run(
-          s => s.Plan(update, requests, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)),
-          cancellationToken);
+      RunConfigured(
+          (s, options) => s.Plan(update, requests, options),
+          new OperationOptions(DryRun: true), cancellationToken);
 
   /// Installs requests (protocol/lip-install.1.scd).
   public Task InstallAsync(
       IReadOnlyList<string> requests,
       OperationOptions options,
       CancellationToken cancellationToken = default) =>
-      Run(s => s.Install(requests, ToMcmod(options, cancellationToken)), cancellationToken);
+      RunConfigured((s, o) => s.Install(requests, o), options, cancellationToken);
 
   /// Updates requests, or all explicitly installed packages when requests is empty
   /// (protocol/lip-update.1.scd).
@@ -90,7 +88,7 @@ public sealed class Engine {
           "An update has no form without dependencies.");
     }
 
-    return Run(s => s.Update(requests, ToMcmod(options, cancellationToken)), cancellationToken);
+    return RunConfigured((s, o) => s.Update(requests, o), options, cancellationToken);
   }
 
   /// Uninstalls requests (protocol/lip-uninstall.1.scd).
@@ -98,7 +96,7 @@ public sealed class Engine {
       IReadOnlyList<string> requests,
       OperationOptions options,
       CancellationToken cancellationToken = default) =>
-      Run(s => s.Uninstall(requests, ToMcmod(options, cancellationToken)), cancellationToken);
+      RunConfigured((s, o) => s.Uninstall(requests, o), options, cancellationToken);
 
   /// Plans a single-transaction atomic workspace setup without modifying the workspace and
   /// without calling Confirmer (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup").
@@ -106,9 +104,9 @@ public sealed class Engine {
       SetupRequest request,
       CancellationToken cancellationToken = default) {
     (McmodSetupRequest internalReq, IReadOnlyList<string> extras) = ParseSetupRequest(request);
-    return Run(
-        s => s.PlanSetup(internalReq, extras, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)),
-        cancellationToken);
+    return RunConfigured(
+        (s, options) => s.PlanSetup(internalReq, extras, options),
+        new OperationOptions(DryRun: true), cancellationToken);
   }
 
   /// Carries out a single-transaction atomic workspace setup (protocol/lip-setup.1.scd;
@@ -118,9 +116,8 @@ public sealed class Engine {
       OperationOptions options,
       CancellationToken cancellationToken = default) {
     (McmodSetupRequest internalReq, IReadOnlyList<string> extras) = ParseSetupRequest(request);
-    return Run(
-        s => s.Setup(internalReq, extras, ToMcmod(options, cancellationToken)),
-        cancellationToken);
+    return RunConfigured(
+        (s, o) => s.Setup(internalReq, extras, o), options, cancellationToken);
   }
 
   /// Lists installed packages as explicit and implicit "&lt;identity&gt;@&lt;version&gt;"
@@ -326,10 +323,50 @@ public sealed class Engine {
         request.ExtraRequests ?? []);
   }
 
-  private static McmodOperationOptions ToMcmod(
-      OperationOptions options, CancellationToken cancellationToken) =>
-      new(options.DryRun, cancellationToken, IgnoreScripts: options.IgnoreScripts,
-          NoDependencies: options.NoDependencies);
+  private async Task RunConfigured(
+      Func<McmodService, McmodOperationOptions, Task> operation,
+      OperationOptions options,
+      CancellationToken cancellationToken) =>
+      await RunConfigured<bool>(async (service, internalOptions) => {
+        await operation(service, internalOptions);
+        return true;
+      }, options, cancellationToken);
+
+  /// Runs an operation as the user configuration says at its start (protocol/lip-sdk.3.scd,
+  /// "Configuration of an operation").
+  private async Task<T> RunConfigured<T>(
+      Func<McmodService, McmodOperationOptions, Task<T>> operation,
+      OperationOptions options,
+      CancellationToken cancellationToken) {
+    string proxy = Options.GithubProxy ?? "";
+    bool runHooks = true;
+    if (_host.ConfigProvider is not null) {
+      IReadOnlyList<Setting> settings = await new ConfigStore(
+          _host.ConfigProvider, _host.Reporter, workspace: null)
+          .ListAsync(Scope.User, cancellationToken);
+      string? Value(string key) => settings.Single(setting => setting.Key == key).Value;
+      runHooks = Value(Config.Config.RunHooks) != "false";
+      if (Options.GithubProxy is null) {
+        string? configured = Value(Config.Config.GithubProxy);
+        proxy = Config.Config.EffectiveGithubProxy(
+            configured,
+            configured is not null,
+            configured is null && Config.Config.IsMainlandChina(
+                _host.Environment.TimeZone, _host.Environment.Locales));
+      }
+    }
+
+    NetworkCache network = _network;
+    if (network.GithubProxy != proxy) {
+      _network = network = new NetworkCache(proxy, _host.Environment);
+    }
+
+    McmodOperationOptions internalOptions = new(
+        options.DryRun, cancellationToken, IgnoreScripts: options.IgnoreScripts || !runHooks,
+        NoDependencies: options.NoDependencies);
+    return await Run(
+        service => operation(service, internalOptions), cancellationToken, network);
+  }
 
   private async Task Run(Func<McmodService, Task> operation, CancellationToken cancellationToken) =>
       await Run<bool>(async service => {
@@ -338,9 +375,11 @@ public sealed class Engine {
       }, cancellationToken);
 
   private async Task<T> Run<T>(
-      Func<McmodService, Task<T>> operation, CancellationToken cancellationToken) {
+      Func<McmodService, Task<T>> operation,
+      CancellationToken cancellationToken,
+      NetworkCache? network = null) {
     HostEnvironment.Use(_host.Environment);
-    McmodService service = CreateService();
+    McmodService service = CreateService(network);
     try {
       return await operation(service);
     }
@@ -352,14 +391,12 @@ public sealed class Engine {
     }
   }
 
-  internal McmodService CreateService() {
-    Url? githubProxy = string.IsNullOrEmpty(_network.GithubProxyValue)
-        ? null
-        : Url.Parse(_network.GithubProxyValue);
-    FileDownloader fileDownloader = new(_ui, githubProxy, _host.Environment);
+  internal McmodService CreateService(NetworkCache? network = null) {
+    network ??= _network;
+    FileDownloader fileDownloader = new(_ui, network.GithubProxyUrl, _host.Environment);
     IArchiveProvider archiveProvider = SdkTestHooks.ArchiveProviderFor(_host.Environment)
         ?? new ArchiveProvider(
-            _network.Git, _cache, _fs, fileDownloader, _network.Archives, _host.SourceProvider);
+            network.Git, _cache, _fs, fileDownloader, network.Archives, _host.SourceProvider);
     return new McmodService(
         _fs,
         _ui,
@@ -368,7 +405,7 @@ public sealed class Engine {
         new ArchiveReader(),
         new McmodInstaller(_fs, _host.CommandRunner, _ui, _host.Reporter, _host.AssetHandler),
         () => Workspace,
-        resolverCache: _network.Resolver,
+        resolverCache: network.Resolver,
         readLoaderSupport: ct => LoaderSupport.ReadAsync(_cache, ct),
         gameProvider: _host.GameProvider,
         confirmer: _host.Confirmer,
@@ -377,11 +414,15 @@ public sealed class Engine {
         sourceProvider: _host.SourceProvider);
   }
 
-  internal sealed class NetworkCache(
-      string? githubProxyValue, Url? githubProxy, IEnvironment environment) {
-    public string? GithubProxyValue { get; } = githubProxyValue;
-    public GitRemoteClient Git { get; } = new(githubProxy, GitObjectCache.Shared, environment);
+  /// What the operations with one GitHub proxy ("" for none) share.
+  internal sealed class NetworkCache(string githubProxy, IEnvironment environment) {
+    public string GithubProxy { get; } = githubProxy;
+    public Url? GithubProxyUrl => UrlOf(GithubProxy);
+    public GitRemoteClient Git { get; } =
+        new(UrlOf(githubProxy), GitObjectCache.Shared, environment);
     public ArchiveMemory Archives { get; } = new();
     public ResolverCache Resolver { get; } = new();
+
+    private static Url? UrlOf(string proxy) => proxy.Length == 0 ? null : Url.Parse(proxy);
   }
 }

@@ -81,7 +81,7 @@ public sealed class ManifestSaveDialog : Dialog {
           IReadOnlyList<ServerGameOption> games = await setup.GameVersions(client);
           WorkspaceTarget installed;
           try {
-            Engine engine = await client.OpenEngineAsync();
+            Engine engine = client.OpenEngine();
             GameVersion? g = await engine.GameAsync();
             IReadOnlyList<InstalledPackage> pkgs = await engine.PackagesAsync();
             string? l = pkgs.FirstOrDefault(p => GameSetup.IsLoaderRepository(p.Id))?.Version;

@@ -24,7 +24,7 @@ public sealed class WorldTests {
         world.Fs.File.ReadAllText(Path.Join(world.Workspace, ".lip", "state.json")));
     LipWorkspace client = world.Client(
         Mock.Of<IUserInteraction>(), () => Stream.Null, world.Workspace);
-    Engine engine = await client.OpenEngineAsync(TestContext.Current.CancellationToken);
+    Engine engine = client.OpenEngine();
     IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(
         TestContext.Current.CancellationToken);
 
