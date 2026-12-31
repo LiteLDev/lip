@@ -17,7 +17,8 @@ namespace Lip.Cli.Host;
 /// Host IAssetHandler for the lip CLI: handles "mcmod", "mcpack", "mcaddon" and "mcworld"
 /// assets, activates Bedrock packs in FinalizeAssetsAsync, and discovers unowned mods/packs/worlds
 /// in ScanUnownedAsync (protocol/lip-workspace.7.scd, "Bedrock content", "Adoption"; protocol/lip-sdk.3.scd).
-internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHandler {
+internal sealed partial class CliAssetHandler(
+    IFileSystem fileSystem, string? cacheDir = null) : IAssetHandler {
   public const string ModsDirectory = "mods";
   public const string BehaviorPacksDirectory = "behavior_packs";
   public const string ResourcePacksDirectory = "resource_packs";
@@ -38,6 +39,7 @@ internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHa
   };
 
   private readonly IFileSystem _fs = fileSystem;
+  private readonly string? _cacheDir = cacheDir;
 
   public bool Handles(string assetType) =>
       assetType is "mcmod" or "mcpack" or "mcaddon" or "mcworld";
@@ -104,23 +106,27 @@ internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHa
     cancellationToken.ThrowIfCancellationRequested();
     string root = _fs.Path.GetFullPath(request.Workspace);
     List<string> owned = [.. request.Installed.SelectMany(p => p.Files)];
+    HashSet<string> ownedDirectories = ServerFileRecord.DirectoriesOf(owned);
     HashSet<string> identities = new(
         request.Installed.Select(p => Ids.PackageKey(p.Identity)), StringComparer.Ordinal);
     List<AdoptedContent> adopted = [];
+    Func<string, bool>? holdsServerFiles = null;
 
-    bool IsOwned(string directory) => owned.Any(
-        f => f.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase));
+    // A directory that holds a file of the server is not adopted; which those are is read only
+    // when some directory may be.
+    bool IsServers(string directory) => (holdsServerFiles ??= ServerFileRecord.HoldsServerFiles(
+        _fs, root, _cacheDir ?? Invocation.Current.Environment.CacheDir, owned))(directory);
 
     // 1. Mods under mods/<m>/
     foreach (string mod in Subdirectories(root, ModsDirectory)) {
       cancellationToken.ThrowIfCancellationRequested();
       string directory = $"{ModsDirectory}/{mod}";
-      if (IsOwned(directory)) {
+      if (ownedDirectories.Contains(directory) || IsServers(directory)) {
         continue;
       }
 
       string full = Full(root, directory);
-      using DirectoryArchiveReader reader = new(_fs, full);
+      using DirectoryArchiveReader reader = new(_fs, full, topLevelOnly: true);
       if (await ContentSniffer.ReadAsync(reader, mod, "mcmod", cancellationToken) is { } content
           && identities.Add(Ids.PackageKey(content.Id))) {
         byte[] manifest = ContentSniffer.BuildManifest(
@@ -133,34 +139,37 @@ internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHa
       }
     }
 
-    // 2. Packs under behavior_packs/<d>/ and resource_packs/<d>/
-    List<(string Directory, string Name, string PackId)> packs = [];
+    // 2. Packs under behavior_packs/<d>/ and resource_packs/<d>/, grouped by pack id in the
+    // order of their first directory.
+    List<(string Name, List<string> Directories)> packs = [];
+    Dictionary<string, List<string>> packDirectories = new(StringComparer.Ordinal);
     foreach (string kind in (string[])[BehaviorPacksDirectory, ResourcePacksDirectory]) {
       foreach (string name in Subdirectories(root, kind)) {
         string directory = $"{kind}/{name}";
-        if (!IsOwned(directory) && ReadPackIdFromDisk(root, directory) is string packId) {
-          packs.Add((directory, name, packId));
+        if (ownedDirectories.Contains(directory) || IsServers(directory)
+            || ReadPackIdFromDisk(root, directory) is not string packId) {
+          continue;
         }
+
+        if (!packDirectories.TryGetValue(packId, out List<string>? directories)) {
+          packDirectories[packId] = directories = [];
+          packs.Add((name, directories));
+        }
+
+        directories.Add(directory);
       }
     }
 
-    foreach ((string directory, string name, string packId) in packs) {
+    foreach ((string name, List<string> directories) in packs) {
       cancellationToken.ThrowIfCancellationRequested();
-      if (packs.First(p => p.PackId == packId).Directory != directory) {
-        continue;
-      }
-
-      string full = Full(root, directory);
-      using DirectoryArchiveReader reader = new(_fs, full);
+      string full = Full(root, directories[0]);
+      using DirectoryArchiveReader reader = RootReader(full, ManifestFileName);
       if (await ContentSniffer.ReadAsync(reader, name, "mcpack", cancellationToken) is { } content
           && identities.Add(Ids.PackageKey(content.Id))) {
         byte[] manifest = ContentSniffer.BuildManifest(
             content.Id, content.Version, "mcpack", content.ContentFileName,
             request.Side, request.Platform);
-        IEnumerable<string> allDirs = packs
-            .Where(p => p.PackId == packId)
-            .Select(p => p.Directory);
-        List<string> files = [.. allDirs.SelectMany(d => FilesBelow(root, d))];
+        List<string> files = [.. directories.SelectMany(d => FilesBelow(root, d))];
         adopted.Add(new AdoptedContent(
             content.Id, content.Version, name, "mcpack", name, manifest,
             full, content.ContentFileName, files));
@@ -171,12 +180,13 @@ internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHa
     foreach (string world in Subdirectories(root, WorldsDirectory)) {
       cancellationToken.ThrowIfCancellationRequested();
       string directory = $"{WorldsDirectory}/{world}";
-      if (!_fs.File.Exists(Full(root, $"{directory}/{LevelDat}"))) {
+      if (!_fs.File.Exists(Full(root, $"{directory}/{LevelDat}")) || IsServers(directory)) {
         continue;
       }
 
+      // The identity of a world follows from its root alone: its directories are not walked.
       string full = Full(root, directory);
-      using DirectoryArchiveReader reader = new(_fs, full);
+      using DirectoryArchiveReader reader = RootReader(full, LevelDat);
       if (await ContentSniffer.ReadAsync(reader, world, "mcworld", cancellationToken) is { } content
           && identities.Add(Ids.PackageKey(content.Id))) {
         byte[] manifest = ContentSniffer.BuildManifest(
@@ -192,6 +202,16 @@ internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHa
     }
 
     return adopted;
+  }
+
+  /// The files at the root of a directory, which decide what content it is when the file
+  /// marker is among them; every file below it otherwise, as when a file system that ignores
+  /// case found marker under another spelling.
+  private DirectoryArchiveReader RootReader(string full, string marker) {
+    DirectoryArchiveReader reader = new(_fs, full, topLevelOnly: true);
+    return reader.Files().Contains(marker, StringComparer.Ordinal)
+        ? reader
+        : new DirectoryArchiveReader(_fs, full);
   }
 
   private async Task<AssetPlanResult> PlanMcmodAsync(
@@ -854,11 +874,13 @@ internal sealed class DirectoryArchiveReader : IArchiveReader {
   private readonly string _root;
   private readonly IReadOnlyList<string> _files;
 
-  public DirectoryArchiveReader(IFileSystem fs, string root) {
+  /// With topLevelOnly, only the files at the root of the directory.
+  public DirectoryArchiveReader(IFileSystem fs, string root, bool topLevelOnly = false) {
     _fs = fs;
     _root = fs.Path.TrimEndingDirectorySeparator(fs.Path.GetFullPath(root));
     _files = [
-      .. fs.Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
+      .. fs.Directory.EnumerateFiles(
+              _root, "*", topLevelOnly ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories)
           .Select(f => fs.Path.GetRelativePath(_root, f).Replace('\\', '/'))
           .Order(StringComparer.Ordinal),
     ];

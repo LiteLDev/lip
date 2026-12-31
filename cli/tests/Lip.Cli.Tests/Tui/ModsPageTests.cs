@@ -1513,6 +1513,80 @@ public sealed class ModsPageTests {
     Assert.Contains(ModsText.ExplicitDetail, tui.Screen);
   }
 
+  [Theory]
+  [InlineData("levimc.internal/mcmod/Local", "mcmod/Local")]
+  [InlineData("levimc.internal/mcworld/my-world", "mcworld/my-world")]
+  public async Task Details_OfLocalContent_DoNotWaitForTheCatalogue(string id, string shown) {
+    // protocol/lip-package.7.scd, "Internal packages": no repository, so no catalogue entry.
+    TaskCompletionSource arrives = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    int reads = 0;
+    _catalogueRequest = async (_, token) => {
+      Interlocked.Increment(ref reads);
+      await arrives.Task.WaitAsync(token);
+      return Catalogue;
+    };
+    using TuiHarness tui = Start(State(
+        Package(Game, "1.21.0", true),
+        Package(id, "1.0.0", true, Ref.FromFile(_local).ToString())));
+    try {
+      await tui.GoTo(PageId.Mods);
+      await tui.WaitFor(shown);
+      await tui.Settle();
+      int before = Volatile.Read(ref reads);
+
+      tui.Press(ConsoleKey.Enter);
+      await tui.WaitFor(ModsText.UpdateTo);
+      tui.Press(ConsoleKey.Enter);
+
+      await tui.WaitFor(ModsText.NotInCatalogue);
+      Assert.DoesNotContain(ModsText.ReadingCatalogue, tui.Screen);
+      Assert.Equal(before, Volatile.Read(ref reads));
+    }
+    finally {
+      arrives.TrySetResult();
+    }
+  }
+
+  [Fact]
+  public async Task Refresh_ReadsTheStateFileOnce() {
+    string root = Path.Join(TuiHarness.DefaultRoot, $"once-{Guid.NewGuid():N}");
+    MockFileSystem fs = new(new Dictionary<string, MockFileData>(), root);
+    fs.AddFile(StatePath(root), new MockFileData(Server));
+    RecordingFileSystem recording = new(fs);
+    Lip.Sdk.Infrastructure.SdkTestHooks.BindPath(root, recording);
+    try {
+      using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
+        FileSystem = fs,
+        WorkingDirectory = root,
+        Pages = [.. PageRegistry.All.Where(p => p.Id == PageId.Mods)],
+        Catalog = url => _catalogue(url),
+        CreateClient = (interaction, hookOutput, workspace) =>
+            TuiHarness.CreateWorkspace(
+                recording, interaction, hookOutput, workspace, _archives.Object,
+                gameProvider: new BdsGameProvider(
+                    recording, interaction, Mock.Of<Lip.Cli.Infrastructure.IFileDownloader>(),
+                    listBuilds: (_, _) =>
+                        Task.FromResult<IReadOnlyList<Lip.Sdk.Versions.GameVersion>>([]))),
+      });
+      await tui.GoTo(PageId.Mods);
+      await tui.WaitFor(Alpha);
+      fs.File.WriteAllText(StatePath(root), State(
+          Package(Lib, "2.0.0", false), Package(Game, "1.21.0", true),
+          Package(Delta, "3.0.0", true, null, Lib)));
+      recording.Clear();
+
+      await tui.Invoke(() => tui.Context.NotifyWorkspaceChanged());
+      await tui.WaitFor(Delta);
+
+      Assert.Equal(1, recording.ReadsOf(".lip/state.json"));
+      Assert.Contains(Lib, tui.Screen);
+      Assert.DoesNotContain(CommonText.SetUpServer, tui.Screen);
+    }
+    finally {
+      Lip.Sdk.Infrastructure.SdkTestHooks.UnbindPath(root);
+    }
+  }
+
   [Fact]
   public async Task UnreadableState_IsSaid_AndTheActionRowsStay() {
     using TuiHarness tui = Start("{ not json");

@@ -13,7 +13,9 @@ public class PackageInstallTests {
 
   [Fact]
   public async Task Install_SelfAsset_PlacesFilesAndRecordsWorkspaceFile() {
-    WorkspaceHarness h = new();
+    WorkspaceHarness h = new(withGame: true);
+    // h.Lock leaves out the game that the host reports by default.
+    h.Games.DefaultGame = Semver.SemVersion.Parse(WorkspaceHarness.GameVersion);
     h.AddTag("example.com/a", "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           "example.com/a", "1.0.0", WorkspaceHarness.SelfAsset("bin/", "tools/a/")),

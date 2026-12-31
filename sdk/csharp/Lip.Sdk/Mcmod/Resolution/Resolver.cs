@@ -228,9 +228,15 @@ internal class Resolver(
     }
   }
 
+  /// Whether an installed package may satisfy a dependency locally, so that it is not read ahead.
+  public Func<Ref, IVersionConstraint?, bool>? SatisfiedLocally { get; set; }
+
   public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) {
+    // The game of the workspace mostly satisfies its dependencies: the builds list is read only
+    // when the search needs it.
     if (Speculating() is not CancellationToken token
         || source.Kind != RefKind.Spec || InternalPackages.IsContent(source)
+        || VirtualGame.Is(source) || (SatisfiedLocally?.Invoke(source, range) ?? false)
         || !_prefetched.TryAdd(
             $"{source} {range} {environment.Side.ToSpecString()} {environment.Platform}", 0)) {
       return;

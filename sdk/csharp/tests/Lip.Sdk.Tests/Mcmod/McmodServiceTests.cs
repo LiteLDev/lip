@@ -690,7 +690,7 @@ public class McmodServiceTests {
   }
 
   [Fact]
-  public async Task Uninstall_KeptPackagesAtTheirTags_ReadsOnlyTags() {
+  public async Task Uninstall_KeptPackagesAtTheirTags_ReadsNothingRemote() {
     // Arrange: lib 1.0.0 is installed, though 1.1.0 is newer; app needs lib.
     AddLibAndApp(withApp2: false);
     await _ws.Service.Install([$"{Lib}@1.0.0", App], _options);
@@ -700,10 +700,10 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Uninstall([Lib], _options);
 
-    // Assert: the tags of lib still point to the installed commit, which names the archive, so
-    // no archive is read again, the newest version of lib neither.
+    // Assert: REQ-WKS-003, the recorded dependencies decide, so neither tags nor archives are read.
     Assert.False((await _ws.Lock()).Packages.Single(p => p.Id == Lib).Explicit);
     Assert.Empty(_ws.Git.ListedTrees);
+    Assert.Empty(_ws.Git.ListedRefs);
   }
 
   [Fact]

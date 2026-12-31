@@ -230,11 +230,8 @@ public sealed partial class ModsPage : Page {
     int read = ++_reads;
     Context.Background(
         async () => {
-          Engine engine = await client.OpenEngineAsync();
-          GameVersion? game = await engine.GameAsync();
-          IReadOnlyList<InstalledPackage> pkgs = await engine.PackagesAsync();
-          StateFile? state = client.ReadState();
-          return (HasGame: game is not null, Packages: pkgs, State: state);
+          InstalledState installed = await client.ReadInstalledAsync(withState: true);
+          return (HasGame: installed.Game is not null, installed.Packages, installed.State);
         },
         data => {
           if (read != _reads) {
@@ -610,6 +607,13 @@ public sealed partial class ModsPage : Page {
   }
 
   private void ShowDetails(string identity) {
+    // Internal packages, such as local content, come from no repository and are in no
+    // catalogue (protocol/lip-package.7.scd, "Internal packages").
+    if (identity.StartsWith("levimc.internal/", StringComparison.OrdinalIgnoreCase)) {
+      Context.Message(ModsText.Details, ModsText.NotInCatalogue);
+      return;
+    }
+
     CancellationTokenSource cancel = new();
     Task<CatalogIndex> read = Context.Catalog.LoadAsync(refresh: false, cancel.Token);
     if (read.IsCompletedSuccessfully) {

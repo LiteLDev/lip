@@ -250,7 +250,7 @@ final class SetupRunner {
                     StateFile.Pkg o = byKey.get(key);
                     if (o != null && m.candidate.sameAs(o)) keptKeys.add(key);
                 }
-                Engine.keepOverriders(old, keptKeys);
+                Engine.keepOverriders(old, keptKeys, members);
                 List<Resolver.Member> added = new ArrayList<>();
                 Engine.Plan plan = new Engine.Plan();
 
@@ -277,20 +277,19 @@ final class SetupRunner {
                     if (m.explicit && !o.explicit) plan.markExplicit().add(o.identity());
                     if (!m.explicit && o.explicit) plan.unmarkExplicit().add(o.identity());
                 }
-                List<StateFile.Pkg> removed = new ArrayList<>();
-                for (StateFile.Pkg p : old.packages) {
-                    if (!keptKeys.contains(Resolver.key(p.identity()))) removed.add(0, p);
-                }
+                List<StateFile.Pkg> removed = Engine.removed(old, keptKeys, members);
 
                 Engine.checkSupportedAssets(added, engine.assetHandler());
 
                 if (planOnly) {
                     Engine.dryRunPlan(old, members, added, removed, plan, listener);
+                    Engine.reportHooks(opts.ignoreScripts(), r, removed, added, byKey, listener);
                     Engine.plannedPackages(plan, old, added, currentGameStr, r);
                     return new SetupPlan(plan.packages(), leftOut);
                 }
 
-                Map<String, Set<String>> overridable = Engine.overridable(members);
+                Map<String, Set<String>> overridable = added.isEmpty() ? Collections.<String, Set<String>>emptyMap()
+                        : Engine.overridable(members);
                 Map<String, AssetPlanResult> planCache = new HashMap<>();
                 Workspace planned = new Workspace(engine.workspaceRoot(), old.platform, old.packages, null, false,
                         cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
@@ -300,6 +299,7 @@ final class SetupRunner {
 
                 if (dryRun) {
                     Engine.dryRunPlan(old, members, added, removed, plan, listener);
+                    Engine.reportHooks(opts.ignoreScripts(), r, removed, added, byKey, listener);
                     Engine.plannedPackages(plan, old, added, currentGameStr, r);
                     return new SetupPlan(plan.packages(), leftOut);
                 }
@@ -337,15 +337,16 @@ final class SetupRunner {
                 }
 
                 // 8. Execute package changes in one atomic transaction.
+                StateFile next;
                 if (!removed.isEmpty() || !added.isEmpty()) {
                     journal.begin();
-                    StateFile next;
                     try {
                         Workspace w = new Workspace(engine.workspaceRoot(), old.platform, old.packages, journal,
                                 !opts.ignoreScripts(), cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
                         w.commandRunner(engine.commandRunner());
                         w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
                         w.overridable(overridable);
+                        if (plan.game == null) w.replay(planned);
                         files = Engine.steps(w, r, removed, added);
                         w.finalizeAssets();
                         next = Engine.newState(old, members, byKey, files, null, w, plan, hooks, r);
@@ -362,15 +363,15 @@ final class SetupRunner {
                     Workspace.pruneOverrides(engine.workspaceRoot(), next, listener);
                 } else {
                     try {
-                        TextFormats.writeAtomically(new File(engine.workspaceRoot(), StateFile.PATH),
-                                Engine.newState(old, members, byKey, files, null, planned, plan, hooks, r).toJson());
+                        next = Engine.newState(old, members, byKey, files, null, planned, plan, hooks, r);
+                        TextFormats.writeAtomically(new File(engine.workspaceRoot(), StateFile.PATH), next.toJson());
                     } catch (IOException e) {
                         throw Journal.io("Cannot write the state file", e);
                     }
                 }
                 Engine.plannedPackages(plan, old, added, currentGameStr, r);
                 if (migrated) new File(engine.workspaceRoot(), Engine.TOOTH_LOCK).delete();
-                engine.pruneLocalStore(listener);
+                engine.pruneLocalStore(next, listener);
                 return new SetupPlan(plan.packages(), leftOut);
             }
         } finally {
@@ -409,7 +410,7 @@ final class SetupRunner {
     }
 
     private static String matchOfferedGame(Map<String, String> offered, String requested) {
-        if (offered.containsKey(requested)) return requested;
+        if (SemVerCore.parse(requested) != null && offered.containsKey(requested)) return requested;
         GameVersion g = Versions.parseGame(requested);
         if (g != null) {
             if (g.patch() != null && offered.containsKey(g.patch())) return g.patch();

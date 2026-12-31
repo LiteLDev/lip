@@ -102,6 +102,68 @@ WHEN any `lip` command executes, the `lip` CLI SHALL write command results exclu
 - **WHEN** `lip` runs
 - **THEN** `stdout` is empty, an error message is written to `stderr`, and the exit status is non-zero
 
+### Requirement: REQ-WKS-002 Installed Packages Satisfy Dependencies Locally
+WHEN an installed package has the same source as a dependency `(k, R)`, its recorded version satisfies `R`, and the operation's environment equals that of `.lip/state.json`, the `lip` engine SHALL satisfy that dependency from the recorded package per `lip-workspace(7)` ("Valid states") without querying the package's remote source.
+
+#### Scenario: Installed dependency reused without network access
+- **GIVEN** an installed dependency package from a remote repository or a `SourceProvider`, with or without a ref
+- **WHEN** an install or update operation resolves a dependency that the recorded version satisfies
+- **THEN** the engine keeps the installed package and sends no request for that dependency's source
+
+#### Scenario: Install request for the installed version of a dependency package
+- **GIVEN** an installed dependency package at version `V`
+- **WHEN** an install request names the same source with the ref `@V`
+- **THEN** the engine marks the package explicitly installed without querying its source
+
+#### Scenario: Unsatisfied dependency is resolved from its source
+- **GIVEN** an installed dependency package whose version does not satisfy a new dependency
+- **WHEN** an install operation resolves that dependency
+- **THEN** the engine resolves the dependency from its source
+
+### Requirement: REQ-WKS-003 Uninstall Decides From Recorded State
+WHEN an uninstall operation decides which packages stay installed, the `lip` engine SHALL keep exactly the packages reachable from the remaining explicitly installed packages over recorded dependencies, matching each dependency to the installed package of the same identity whose version satisfies its range, falling back to resolving from remote sources only when a reachable dependency has no such package.
+
+#### Scenario: Uninstall offline
+- **GIVEN** a workspace whose installed packages depend on packages from git, a `SourceProvider`, a URL, or a local path
+- **WHEN** one explicitly installed package is uninstalled
+- **THEN** the operation succeeds with zero network requests and zero `SourceProvider` lookups
+
+#### Scenario: Still-needed package becomes a dependency
+- **GIVEN** an explicitly installed package that another remaining explicitly installed package depends on
+- **WHEN** that package is uninstalled
+- **THEN** it stays installed as a dependency package
+
+#### Scenario: Missing dependency falls back to resolution
+- **GIVEN** a remaining explicitly installed package with a dependency that no installed package satisfies
+- **WHEN** another package is uninstalled
+- **THEN** the engine resolves that dependency from its source
+
+### Requirement: REQ-WKS-004 Uninstall Leaves the Game Alone
+WHEN an uninstall operation runs, the `lip` engine SHALL keep the game and its state record unchanged without reading a builds list, calling `Confirmer.confirmGame`, or calling `GameProvider.install`, whether or not the game satisfies the game dependencies of the kept packages.
+
+#### Scenario: Kept package with an unsatisfied game dependency
+- **GIVEN** a remaining explicitly installed package whose game dependency the workspace game does not satisfy
+- **WHEN** another package is uninstalled
+- **THEN** the operation succeeds, reads no builds list, and leaves the game record unchanged
+
+### Requirement: REQ-WKS-005 Planning Stops After Resolution
+WHEN `Engine.plan` or `Engine.planSetup` runs, the `lip` engine SHALL return the resolved package changes after rejecting unsupported asset types with `ERR_PKG_UNSUPPORTED_ASSET` and reporting the planned changes and the hook commands needing confirmation, without downloading assets or calling `AssetHandler.planInstall`.
+
+#### Scenario: Plan without asset downloads
+- **GIVEN** a package with a downloadable asset, a host-handled asset, and an unconfirmed hook command
+- **WHEN** `Engine.plan` or `Engine.planSetup` plans its installation
+- **THEN** the result lists the package, the reporter receives the hook command, no asset is downloaded, and `planInstall` is not called
+
+#### Scenario: Unsupported asset type in a plan
+- **GIVEN** a package with an asset type that no `AssetHandler` handles
+- **WHEN** `Engine.plan` plans its installation
+- **THEN** planning fails with `ERR_PKG_UNSUPPORTED_ASSET`
+
+#### Scenario: Dry run still validates assets
+- **GIVEN** a package with a host-handled asset
+- **WHEN** `Engine.install` runs with `dryRun`
+- **THEN** `AssetHandler.planInstall` is called
+
 ## Invariants
 
 ### Invariant: INV-URI-001 Deep Link Format-Parse Idempotency
@@ -121,3 +183,9 @@ The `lip` engine SHALL write `.lip/state.json` atomically via a `.tmp` sibling r
 - **Verification:** `contract`
 
 The C#, Go, and Java SDKs SHALL produce identical outputs for every language-agnostic fixture in `tests/sdk/conformance/` covering behaviors they implement.
+
+### Invariant: INV-WKS-002 Uninstall Preserves Unrelated Records
+- **Category:** `integrity`
+- **Verification:** `pbt`
+
+The `lip` engine SHALL guarantee that an uninstall decided from recorded state leaves every kept package record unchanged, except `explicit` of a demoted package and the members that `lip-workspace(7)` ("Operations") changes, and keeps the relative order of kept packages.

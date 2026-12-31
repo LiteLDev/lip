@@ -157,11 +157,12 @@ internal partial class McmodService {
 
   public async Task<OperationResult> Setup(
       SetupRequest request, IReadOnlyList<string> extraRequests, OperationOptions options) {
+    RecordedManifests.Begin();
     using WorkspaceMutex? mutex = await BeginOperation(options);
     Workspace workspace = await OpenWorkspace(options);
-    List<(string Argument, PackageRequest Request)> others = [
+    List<(string Argument, PackageRequest Request)> others = LocalInstallRequests(workspace, [
       .. extraRequests.Select(arg => (arg, PackageArguments.Parse(arg, workspace.Root, _fs))),
-    ];
+    ]);
     return await SetUp(workspace, await WithGame(workspace, request), others, options);
   }
 
@@ -408,6 +409,8 @@ internal partial class McmodService {
             ?? throw new ArgumentException("The setup has no game version.", nameof(request)));
     Candidate game = await FirstCandidate(
         workspace, PackageDisplay.Name(gameSource), new PackageRequest(gameSource, null));
+    workspace.Solver.ChosenGame = new ChosenGame(
+        game.Package.Version, VirtualGame.BuildHint(gameSource), workspace.Environment.Side);
     Candidate? loader = request.Loader ? await FindLoader(workspace, request) : null;
     List<PackageRequest> setupRequests = [new PackageRequest(gameSource, null)];
     if (loader is not null) {

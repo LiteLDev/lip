@@ -419,7 +419,7 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 |  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool }*
 :  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies. Whether an installation or an update may install or upgrade the game is the host's answer to *Confirmer.confirmGame* (*lip-workspace*(7), "The game").
 |  *async Engine.plan(requests: [string], update: bool) → [PlannedPackage]*, *PlannedPackage { identity: string, version: string, action: "install" \| "uninstall" \| "replace" \| "mark", fromToothJson: bool, game: GameVersion? }*
-:  What an operation would do: step 3 of *lip-workspace*(7), "Carrying out an operation".
+:  What an operation would do: the packages that step 3 of *lip-workspace*(7), "Carrying out an operation" decides on ("Planning").
 |  *async Engine.install(requests: [string], options: OperationOptions)*, *async Engine.update(requests: [string], options: OperationOptions)*, *async Engine.uninstall(requests: [string], options: OperationOptions)*
 :  *lip-install*(1), *lip-update*(1), *lip-uninstall*(1), as *lip-workspace*(7) defines them for the environment of the engine.
 |  *SetupRequest { game: string?, build: "" \| "windows" \| "linux", loader: bool, loaderVersion: string?, extraRequests: [string] }*, *SetupPlan { packages: [PlannedPackage], leftOut: [string] }*, *async Engine.planSetup(request: SetupRequest) → SetupPlan*, *async Engine.setup(request: SetupRequest, options: OperationOptions)*
@@ -440,6 +440,10 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  "Local package ownership".
 |  *async Engine.cacheClean()*, *async Engine.cacheSize() → int*
 :  *lip-cache*(1); the bytes of the files of the cache.
+
+*Planning*
+
+*Engine.plan* and *Engine.planSetup* decide which packages an operation installs, replaces, uninstalls and marks, and which game it installs, and return that without obtaining or validating assets: they download no asset, call no *AssetHandler.planInstall* and check no file conflict. They fail with *ERR\_PKG\_UNSUPPORTED\_ASSET* when a package to install has an asset type that is neither built in nor handled, and report to the *Reporter* the planned changes and the hook commands that would need a confirmation. A dry run (*OperationOptions.dryRun*) still obtains and validates every asset.
 
 *Workspace setup*
 

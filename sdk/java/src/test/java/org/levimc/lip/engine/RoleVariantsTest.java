@@ -209,4 +209,50 @@ public class RoleVariantsTest {
         }
         assertFalse(new File(ws, "lib.txt").exists());
     }
+
+    private void forgetOrigins() throws Exception {
+        java.nio.file.Path f = new File(ws, ".lip/state.json").toPath();
+        com.google.gson.JsonObject state = com.google.gson.JsonParser.parseString(
+                new String(java.nio.file.Files.readAllBytes(f), "UTF-8")).getAsJsonObject();
+        for (com.google.gson.JsonElement p : state.getAsJsonArray("packages")) {
+            p.getAsJsonObject().getAsJsonObject("manifest").remove(Resolver.READ_FROM);
+        }
+        java.nio.file.Files.write(f, state.toString().getBytes("UTF-8"));
+        server.requests.clear();
+    }
+
+    @Test
+    public void uninstallReadsNoOriginThatDecidesNothing() throws Exception {
+        // REQ-WKS-003
+        install(MOD);
+        install(OLD);
+        forgetOrigins();
+        engine.reporter(reporter).uninstall(Collections.singletonList(OLD), new OperationOptions(false, false, false), new Cancel());
+        assertEquals(Collections.emptyList(), server.requests);
+        assertTrue(installed(LIB) != null);
+        assertFalse(installed(MOD).manifest().has(Resolver.READ_FROM));
+
+        engine.reporter(reporter).uninstall(Collections.singletonList(MOD), new OperationOptions(false, false, false), new Cancel());
+        assertEquals(Collections.emptyList(), server.requests);
+        assertTrue(engine.packages(new Cancel()).isEmpty());
+    }
+
+    @Test
+    public void uninstallReadsTheOriginsWhenTwoPackagesCouldSatisfy() throws Exception {
+        // REQ-WKS-003
+        install(LIB);
+        install(MOD);
+        server.commit(LIB, "v1.1.0", "lip.toml", TestHttps.toml(LIB, "1.1.0", "").replace("variants.\"\"", "variants.client"),
+                "lib.txt", "x");
+        engine.legacyRoleVariants(false);
+        install(LIB + "#client@1.1.0");
+        install(OLD);
+        engine.legacyRoleVariants(true);
+        forgetOrigins();
+        engine.reporter(reporter).uninstall(Arrays.asList(OLD, LIB + "#client"), new OperationOptions(false, false, false), new Cancel());
+        assertTrue(installed(MOD).fromToothJson());
+        assertTrue(installed(MOD).fromToothJson());
+        assertEquals("lip.toml", installed(LIB).manifest().get(Resolver.READ_FROM).getAsString());
+        assertNull(installed(LIB + "#client"));
+    }
 }

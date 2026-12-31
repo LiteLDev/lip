@@ -95,6 +95,10 @@ internal record Candidate(
   /// Whether the candidate is an installed package as the state file records it.
   internal bool Installed { get; init; }
 
+  /// For an installed package, the source that the state file records for it, whatever source
+  /// it is resolved for now.
+  internal Ref? RecordedSource { get; init; }
+
   /// For an installed package with role variants (RoleVariants), the file its package file was
   /// read from, read when first needed; null otherwise.
   internal LazyOrigin? Origin { get; init; }
@@ -127,7 +131,12 @@ internal interface IResolver {
 }
 
 /// A request (protocol/lip-workspace.7.scd, "Terms"): a source and a range.
-internal record PackageRequest(Ref Ref, IVersionConstraint? Range);
+internal record PackageRequest(Ref Ref, IVersionConstraint? Range) {
+  /// The installed package that satisfies the request locally, its only candidate
+  /// (protocol/lip-workspace.7.scd, "Valid states", "Installed packages"); null when it is
+  /// resolved from its source.
+  internal Candidate? Local { get; init; }
+}
 
 /// Thrown when no package set satisfies the requests (protocol/lip-workspace.7.scd, "Valid states").
 /// Reasons: why, one line each, organized by which package needs what. Hints: what the user can
@@ -223,4 +232,8 @@ internal record InstallContext(
     LockFile Lock,
     bool DryRun,
     IReadOnlySet<string>? OverridableOwners = null,
-    IReadOnlyList<string>? ProtectedDirs = null);
+    IReadOnlyList<string>? ProtectedDirs = null) {
+  /// The owners of the files of Lock, kept up to date over the plans of one operation; null
+  /// when each plan builds its own.
+  internal Install.FileOwners? Owners { get; init; }
+}

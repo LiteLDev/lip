@@ -1,7 +1,9 @@
 using System.IO.Abstractions.TestingHelpers;
+using System.Net;
 using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Tests.Tui;
 using Lip.Sdk;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
@@ -117,6 +119,71 @@ public class LeftOutTests {
 
     // Assert
     _ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
+  }
+
+  private static string Recorded(string id, bool isExplicit) => $$"""
+      { "manifest": { "format": 4, "id": "{{id}}", "version": "1.0.0",
+          "variants": { "": [ { "side": "server", "platform": "win-x64" } ] } },
+        "variant": "", "explicit": {{(isExplicit ? "true" : "false")}},
+        "ref": "{{id}}", "commit": "0123456789abcdef0123456789abcdef01234567", "files": [] }
+      """;
+
+  private static string StateJson(params string[] packages) => $$"""
+      { "format": 4, "side": "server", "platform": "win-x64",
+        "game": { "build": "1.26.60.6", "build_hint": "windows" },
+        "packages": [ {{string.Join(", ", packages)}} ] }
+      """;
+
+  /// How many requests the preflight of a setup sent for a workspace with these files.
+  private async Task<int> PreflightRequests(string? state, bool toothLock = false) {
+    MockFileSystem fs = new();
+    string root = fs.Path.GetFullPath("preflight");
+    fs.AddDirectory(root);
+    if (state is not null) {
+      fs.AddFile(fs.Path.Join(root, ".lip", "state.json"), new MockFileData(state));
+    }
+
+    if (toothLock) {
+      fs.AddFile(
+          fs.Path.Join(root, "tooth_lock.json"),
+          new MockFileData("""{ "format_version": 3, "packages": [] }"""));
+    }
+
+    int requests = 0;
+    FakeHttpHandler transport = new((_, _) => {
+      Interlocked.Increment(ref requests);
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    });
+    LipWorkspace client = TuiHarness.CreateWorkspace(
+        fs, _ui.Object, null, root, transport: transport);
+    CancellationToken token = TestContext.Current.CancellationToken;
+    using (Lip.Sdk.Infrastructure.SdkTestHooks.Use(fs)) {
+      Engine engine = await client.OpenEngineAsync(token);
+      await LipClients.ConfirmLeftOutAsync(
+          client, engine, new SetupRequest(null, "windows", false, null, []), token);
+    }
+
+    return Volatile.Read(ref requests);
+  }
+
+  [Fact]
+  public async Task ConfirmLeftOut_NothingToLeaveOut_SkipsThePreflight() {
+    // REQ-WKS-005: a setup can leave out only explicitly installed packages other than the
+    // loader (protocol/lip-setup.1.scd, "Setting up").
+    Assert.Equal(0, await PreflightRequests(null));
+    Assert.Equal(0, await PreflightRequests(StateJson()));
+    Assert.Equal(0, await PreflightRequests(StateJson(
+        Recorded("github.com/LiteLDev/LeviLamina", true),
+        Recorded("github.com/LiteLDev/CrashLogger", false))));
+  }
+
+  [Fact]
+  public async Task ConfirmLeftOut_ExplicitPackageOrLegacyLock_RunsThePreflight() {
+    // REQ-WKS-005
+    Assert.True(await PreflightRequests(StateJson(
+        Recorded("github.com/LiteLDev/LeviLamina", true),
+        Recorded("example.com/alpha", true))) > 0);
+    Assert.True(await PreflightRequests(null, toothLock: true) > 0);
   }
 
   [Fact]

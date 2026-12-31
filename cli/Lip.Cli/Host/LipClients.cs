@@ -7,6 +7,7 @@ using Lip.Sdk.Config;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
 using Lip.Sdk.PackageFile;
+using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Host;
 
@@ -104,7 +105,47 @@ public sealed class LipWorkspace {
       LipClients.Create(FileSystem, ui, _hookOutput, WorkspaceRoot);
 
   public StateFile? ReadState() => PackageFile.ReadState(WorkspaceRoot);
+
+  /// The game and the packages of the workspace, as Engine.GameAsync and Engine.PackagesAsync
+  /// tell them, and the state file when withState asks for it. When lip provides the game, one
+  /// read of the state file gives all of them, and the packages leave out the game.
+  internal async Task<InstalledState> ReadInstalledAsync(
+      bool withState = false, CancellationToken cancellationToken = default) {
+    Engine engine = await OpenEngineAsync(cancellationToken);
+    cancellationToken.ThrowIfCancellationRequested();
+    if (Host.GameProvider is BdsGameProvider && ReadStateOrNull() is {
+      Side: "server", Platform: GameSetup.ServerPlatform
+    } state) {
+      return new InstalledState(
+          BdsGameProvider.GameOf(state),
+          [.. state.Packages.Select(p => new InstalledPackage(
+              Ids.Identity(p.Manifest.Id, p.Variant), p.Manifest.Id, p.Variant,
+              p.Manifest.Version, p.Manifest.Info?.Name, p.Manifest.Info?.Description,
+              p.Manifest.Info?.Logo, p.Manifest.Info?.Tags ?? [], p.Explicit, p.Ref ?? "",
+              p.Files, p.AssetData))],
+          state);
+    }
+
+    // Without a state file, with one that the engine refuses, or with another game provider,
+    // the engine tells.
+    GameVersion? game = await engine.GameAsync(cancellationToken);
+    IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(cancellationToken);
+    return new InstalledState(game, packages, withState ? ReadState() : null);
+  }
+
+  private StateFile? ReadStateOrNull() {
+    try {
+      return ReadState();
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException) {
+      return null;
+    }
+  }
 }
+
+/// What a workspace has installed (LipWorkspace.ReadInstalledAsync).
+internal sealed record InstalledState(
+    GameVersion? Game, IReadOnlyList<InstalledPackage> Packages, StateFile? State);
 
 /// Composes HostServices and LipWorkspace for the current Invocation.
 public static class LipClients {
@@ -148,7 +189,7 @@ public static class LipClients {
             userInteraction,
             systemPreparer,
             () => workspace ?? fileSystem.Directory.GetCurrentDirectory()),
-        AssetHandler: new CliAssetHandler(fileSystem),
+        AssetHandler: new CliAssetHandler(fileSystem, environment.CacheDir),
         SourceProvider: new CliSourceProvider(fileSystem, environment, CurseForgeApiKey.Value));
   }
 
@@ -172,14 +213,47 @@ public static class LipClients {
 
   /// Before lip carries out a setup, confirms any left-out packages from Engine.PlanSetupAsync
   /// (protocol/lip-setup.1.scd, "Setting up"; protocol/lip-sdk.3.scd, "Workspace setup").
+  /// Nothing is planned when the workspace has no package that a setup could leave out.
   public static async Task ConfirmLeftOutAsync(
       LipWorkspace workspace,
       Engine engine,
       SetupRequest request,
-      CancellationToken cancellationToken) =>
-      await ConfirmLeftOutAsync(
-          workspace,
-          () => engine.PlanSetupAsync(request, cancellationToken));
+      CancellationToken cancellationToken) {
+    if (!MayLeaveOut(workspace)) {
+      return;
+    }
+
+    await ConfirmLeftOutAsync(
+        workspace,
+        () => engine.PlanSetupAsync(request, cancellationToken));
+  }
+
+  /// Whether a setup could leave out a package: an explicitly installed one other than the
+  /// loader. Assumed when the state file cannot be read, is yet to be recovered, or is to be
+  /// derived from a tooth_lock.json (protocol/lip-compatibility.7.scd, "tooth_lock.json").
+  private static bool MayLeaveOut(LipWorkspace workspace) {
+    IFileSystem fs = workspace.FileSystem;
+    bool Exists(string file) => fs.File.Exists(fs.Path.Join(workspace.WorkspaceRoot, file));
+    if (Exists(PackageFile.JournalFileName)) {
+      return true;
+    }
+
+    StateFile? state;
+    try {
+      state = workspace.ReadState();
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException) {
+      return true;
+    }
+
+    if (state is null) {
+      return Exists("tooth_lock.json");
+    }
+
+    StatePackage? loader = GameSetup.Loader(state);
+    return state.Packages.Any(p => p.Explicit && !ReferenceEquals(p, loader)
+        && !GameSetup.IsGameId(p.Manifest.Id));
+  }
 
   /// Before lip install or lip update carries out a command that may trigger a modpack setup
   /// (protocol/lip-install.1.scd, "Setting up"; protocol/lip-update.1.scd, "Updating a pack"), silently

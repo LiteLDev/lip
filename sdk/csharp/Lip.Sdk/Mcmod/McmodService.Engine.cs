@@ -15,7 +15,8 @@ internal partial class McmodService {
   /// do (step 3 of protocol/lip-workspace.7.scd, "Carrying out an operation"), so that an application
   /// can check it before it runs it: the game it installs, first, then the packages it
   /// uninstalls, those it installs or replaces in installation order, and those of which only
-  /// whether they are explicitly installed changes. Fails as the operation would.
+  /// whether they are explicitly installed changes. Obtains and validates no asset
+  /// (protocol/lip-sdk.3.scd, "Planning").
   public async Task<IReadOnlyList<PlannedPackage>> Plan(
       bool update, IReadOnlyList<string> packages, OperationOptions options) {
     StrongBox<IReadOnlyList<PlannedPackage>?> planned = new();
@@ -33,7 +34,7 @@ internal partial class McmodService {
 
   /// The changes of an operation (Plan): the game it installs, the packages it uninstalls, then
   /// those it installs or replaces, then those whose explicit installation alone changes.
-  private static async Task<List<PlannedPackage>> Planned(
+  private static List<PlannedPackage> Planned(
       Workspace workspace,
       IReadOnlyList<Change> changes,
       LockFile final,
@@ -56,12 +57,12 @@ internal partial class McmodService {
       .. changes.OfType<InstallChange>().Select(c => c.Candidate)
           .Where(c => !VirtualGame.Is(c.Package.Id)),
     ];
-    bool Reinstalled(string identity) =>
-        installed.Any(c => SameIdentity(c.Package.Identity, identity));
+    HashSet<string> reinstalled = [.. installed.Select(c => Fold(c.Package.Identity))];
+    bool Reinstalled(string identity) => reinstalled.Contains(Fold(identity));
     foreach (UninstallChange change in changes.OfType<UninstallChange>()) {
       if (!VirtualGame.Is(change.Package.Id) && !Reinstalled(change.Package.Identity)) {
         planned.Add(new PlannedPackage(change.Package.Identity, change.Package.Version,
-            PlannedActions.Uninstall, await RecordedFromToothJson(workspace, change.Package)));
+            PlannedActions.Uninstall, RecordedFromToothJson(workspace, change.Package)));
       }
     }
 
@@ -69,7 +70,7 @@ internal partial class McmodService {
       planned.Add(new PlannedPackage(
           candidate.Package.Identity,
           candidate.Package.Version.ToString(),
-          workspace.Lock.Packages.Any(p => SameIdentity(p.Identity, candidate.Package.Identity))
+          workspace.Index.Find(candidate.Package.Identity) is not null
               ? PlannedActions.Replace
               : PlannedActions.Install,
           ReadFrom(candidate) ?? false));
@@ -78,13 +79,12 @@ internal partial class McmodService {
     // A package installed again already shows its new explicit installation.
     foreach (LockedPackage package in final.Packages) {
       if (!VirtualGame.Is(package.Id) && !Reinstalled(package.Identity)
-          && workspace.Lock.Packages.FirstOrDefault(
-              p => SameIdentity(p.Identity, package.Identity)) is { } before
+          && workspace.Index.Find(package.Identity) is { } before
           && (before.Explicit != package.Explicit
               || (!string.Equals(before.Ref, package.Ref, StringComparison.Ordinal)
                   && package.Ref.Contains('@', StringComparison.Ordinal)))) {
         planned.Add(new PlannedPackage(package.Identity, package.Version, PlannedActions.Mark,
-            await RecordedFromToothJson(workspace, before)));
+            RecordedFromToothJson(workspace, before)));
       }
     }
 
@@ -92,12 +92,14 @@ internal partial class McmodService {
   }
 
   /// Whether an installed package was read from a tooth.json: as its manifest records it, or,
-  /// with role variants, as its shape or its archive tells (protocol/lip-workspace.7.scd, "Role
-  /// variants", rule 4); false when nothing tells.
-  private static async Task<bool> RecordedFromToothJson(Workspace workspace, LockedPackage package) =>
+  /// with role variants, as its archive told when the operation had to read it
+  /// (protocol/lip-workspace.7.scd, "Role variants", rule 4); false when nothing tells. No archive
+  /// is read for this alone.
+  private static bool RecordedFromToothJson(Workspace workspace, LockedPackage package) =>
       RoleVariants.Recorded(package.Manifest) is var recorded and not PackageOrigin.Unknown
           ? recorded == PackageOrigin.ToothJson
-          : await OriginOf(workspace, package) == PackageOrigin.ToothJson;
+          : workspace.Origins?.GetValueOrDefault(Fold(package.Identity))?.Known
+              == PackageOrigin.ToothJson;
 
   /// Whether an interrupted operation left its journal in the workspace, which the next
   /// operation finishes or undoes first (protocol/lip-workspace.7.scd, "Carrying out an

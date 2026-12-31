@@ -3,6 +3,7 @@ package engine
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -249,6 +250,8 @@ func storeAdoptedZip(root string, item host.AdoptedContent) (string, error) {
 	})
 }
 
+// writeSourceAsZip writes the files of src as a ZIP, compressed with the
+// fastest deflate level.
 func writeSourceAsZip(src archive.Source, out io.Writer) error {
 	keys, err := archive.ListKeys(src)
 	if err != nil {
@@ -257,6 +260,20 @@ func writeSourceAsZip(src archive.Source, out io.Writer) error {
 	keys = slices.Clone(keys)
 	sort.Strings(keys)
 	zw := zip.NewWriter(out)
+	// A zip.Writer compresses one file at a time, so one compressor serves all.
+	var compressor *flate.Writer
+	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) {
+		if compressor == nil {
+			c, err := flate.NewWriter(w, flate.BestSpeed)
+			if err != nil {
+				return nil, err
+			}
+			compressor = c
+		} else {
+			compressor.Reset(w)
+		}
+		return compressor, nil
+	})
 	for _, k := range keys {
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: k, Method: zip.Deflate, Modified: fixedArchiveTime})
 		if err != nil {

@@ -224,12 +224,12 @@ func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([
 		if !hasLoader && isLoaderID(install.LockedIdentity(p)) {
 			continue
 		}
-		if c, err := e.pinnedCandidate(ctx, ws, p); err == nil {
+		if c, err := e.pinnedCandidate(ctx, ws, p); err == nil && !ws.unfitForChosenGame(c) {
 			preferred = append(preferred, c)
 		}
 	}
 
-	// Identify leftOut explicitly-installed kept packages (excluding the loader).
+	// The explicitly-installed packages to keep (excluding the loader).
 	var keptReqs []request
 	var leftOut []string
 	for i := range ws.lock.Packages {
@@ -248,29 +248,38 @@ func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([
 		if err != nil {
 			return nil, err
 		}
-		keptReq := request{arg: ident, source: src}
-		testReqs := []request{}
+		keptReqs = append(keptReqs, request{arg: ident, source: src})
+	}
+
+	// Solve the combined setup set: loader + kept packages + extraRequests.
+	solveWith := func(kept []request, extra []request) (*plan, error) {
+		var all []request
 		if loaderReq != nil {
-			testReqs = append(testReqs, *loaderReq)
+			all = append(all, *loaderReq)
 		}
-		testReqs = append(testReqs, keptReq)
-		testPlan, err := e.solveSetupSet(ctx, ws, testReqs, preferred, hasLoader)
-		if err != nil || testPlan == nil {
-			leftOut = append(leftOut, ident)
-			continue
+		all = append(all, kept...)
+		all = append(all, extra...)
+		return e.solveSetupSet(ctx, ws, all, preferred, hasLoader)
+	}
+	finalPlan, err := solveWith(keptReqs, extraReqs)
+	if err != nil && len(keptReqs) > 0 {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
 		}
-		keptReqs = append(keptReqs, keptReq)
+		// Leave out each kept package that cannot be kept on its own.
+		var fitting []request
+		for _, keptReq := range keptReqs {
+			testPlan, err := solveWith([]request{keptReq}, nil)
+			if err != nil || testPlan == nil {
+				leftOut = append(leftOut, keptReq.arg)
+				continue
+			}
+			fitting = append(fitting, keptReq)
+		}
+		if len(leftOut) > 0 {
+			finalPlan, err = solveWith(fitting, extraReqs)
+		}
 	}
-
-	// Solve the combined setup set: loader + non-leftOut kept packages + extraRequests.
-	var allReqs []request
-	if loaderReq != nil {
-		allReqs = append(allReqs, *loaderReq)
-	}
-	allReqs = append(allReqs, keptReqs...)
-	allReqs = append(allReqs, extraReqs...)
-
-	finalPlan, err := e.solveSetupSet(ctx, ws, allReqs, preferred, hasLoader)
 	if err != nil {
 		return leftOut, err
 	}

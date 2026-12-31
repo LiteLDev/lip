@@ -34,6 +34,8 @@ tests/sdk/conformance/
 ├── sdk/
 │   ├── errors.json               # The error codes of the SDKs (lip-sdk.md, "Errors")
 │   └── progress.json             # The progress record, its stages and units (lip-sdk.md, "Progress")
+├── engine/
+│   └── uninstall.json            # Uninstall, local dependency reuse and planning (lip-workspace(7), lip-sdk(3))
 ├── deeplink/
 │   └── cases.json                # levimc:// links: reading and writing (lip-uri.md)
 ├── package-id/
@@ -205,6 +207,39 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   its JSON form; `"stages"` and `"units"`, the values of its `stage` and `unit`, each SDK having
   exactly these; `"stageUnits"`, an object mapping each stage to the units that its records
   count in; and `"unknownTotal"`, the `total` that means an unknown total.
+- **`engine/uninstall.json`**: an object with `"cases"`, each an engine operation on a prepared
+  workspace (lip-workspace(7), "Valid states", "Operations", "The game"; lip-sdk(3), "Planning").
+  `"requirements"` names the requirements of `protocol/behavior.md` that the case covers.
+  - Workspace: `side` (default `"server"`), platform `"win-x64"`, `legacyRoleVariants` (default
+    false), and `game` (default `"1.26.60.6"`, `null` for none; build hint `"windows"` on the
+    server, `""` on the client), recorded in `.lip/state.json`. A `GameProvider` reports
+    `reportedGame` (default: `game`; `null` for none) with the same build hint.
+  - A package `{id, version, variant?, deps?, assets?, hook?}` has one entry for the environment.
+    `n` is the last element of `id`. Its assets are, in order, a `"self"` asset placing `data`
+    at `pkgs/<n>/data`, then for each type in `assets` an asset of that type with the URL
+    `https://assets.example/<n>-<type>.zip` (a `"zip"` asset places `data` at
+    `pkgs/<n>/zip`). `hook` is its only `post_install` command.
+  - `installed` packages are written to the state file in order, with `explicit` and the file
+    `pkgs/<n>/data`, which exists. By `source`: `git` records `ref` (default the identity) and
+    `commit`; `provided` records the identity and no commit; `url` records
+    `https://files.example/<n>.zip`; `local` records the `file:` URI of a directory outside the
+    workspace holding the package; `store` records the `file:` URI of a ZIP of the package at
+    `.lip/local/<sha256>`.
+  - Host: a `SourceProvider` handles every location starting with `provided.example/` and serves
+    `available` in order and no local content; an `AssetHandler` handles only `"mcpack"` and plans no writes; the
+    `Confirmer` agrees to hooks and refuses game changes; a `CommandRunner` succeeds. The
+    transport serves every `https://assets.example/` URL as a ZIP holding `data` and, for
+    `planSetup` only, `server/bds-versions.json` as the builds list; every other request fails.
+  - `operation`: `install`, `update`, `uninstall` (with `dryRun` and `noDependencies`), `plan`,
+    `planUpdate`, or `planSetup` (the workspace game's build and build hint, no loader, `requests` as extra requests).
+  - `expect`: `error` is the error code, and the state is unchanged. Otherwise `packages` is the
+    resulting state as `{identity, version, explicit}`, in order for `uninstall` (unless
+    `unordered`) and as a set otherwise; the files of removed packages are gone and the game record is unchanged.
+    `offline`: no transport request and no `listVersions` or `readPackage` call. `noNetwork`: no
+    transport request. `queried` / `notQueried`: locations that the `SourceProvider` was / was
+    not asked for. `plan`: the planned packages. `noAssets`: no asset URL requested and no
+    `planInstall` call. `assetsUsed`: both happened. `reports`: text in some reporter message.
+    No uninstall case may call `confirmGame` or `GameProvider.install`.
 - **`package-id/cases.json`**: an object with `"valid"`, strings that are package ids, and
   `"invalid"`, strings that are not (lip-package(7), "Package ids"). Each SDK must accept exactly
   the strings of `"valid"` as a package id.
@@ -254,6 +289,7 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `ids/depkinds.json`, `ids/library.json` | yes | yes | yes |
 | `catalog/versionlist.json` | yes | yes | yes |
 | `sdk/errors.json`, `sdk/progress.json` | yes | yes | yes |
+| `engine/uninstall.json` | yes | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
 | `package-id/cases.json` | yes | yes | yes |
 | `modorder/cases.json` | yes | yes | yes |

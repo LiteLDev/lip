@@ -37,6 +37,9 @@ internal sealed class WorkspaceTransaction : IDisposable {
   private readonly WorkspacePaths _paths;
   private readonly HashSet<string> _reserved;
   private readonly List<JournalEntry> _entries = [];
+
+  // The names in each directory that a backup was made in, when paths are case-insensitive.
+  private readonly Dictionary<string, HashSet<string>> _names;
   private Stream? _journal;
   private string? _started;
   private bool _committed;
@@ -55,6 +58,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     _root = JournalRoot(fileSystem, journalPath);
     _paths = paths ?? WorkspacePaths.Host;
     _reserved = new(reserved ?? [], _paths.Comparer);
+    _names = new(_paths.Comparer);
     Interlocked.Increment(ref _open.Value);
   }
 
@@ -66,6 +70,16 @@ internal sealed class WorkspaceTransaction : IDisposable {
   /// Whether a transaction of the work of an environment is open (AnyOpen).
   public static bool AnyOpenFor(Host.IEnvironment environment) =>
       s_open.TryGetValue(environment, out StrongBox<int>? open) && Volatile.Read(ref open.Value) > 0;
+
+  /// Whether a hook command ran in the operation, which may have changed the workspace behind
+  /// the transaction.
+  public bool HooksRan { get; private set; }
+
+  /// Notes that a hook command runs: the names read of directories may be outdated.
+  public void HookRuns() {
+    HooksRan = true;
+    _names.Clear();
+  }
 
   #region Changes
 
@@ -80,6 +94,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     foreach (string directory in Enumerable.Reverse(missing)) {
       Record(new JournalEntry(JournalOp.CreateDirectory, directory));
       _fs.Directory.CreateDirectory(directory);
+      Named(directory, true);
       RunTrace.Write("workspace", $"Created the directory {Show(directory)}");
     }
   }
@@ -97,6 +112,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     }
 
     Record(new JournalEntry(JournalOp.CreateFile, path));
+    Named(path, true);
     await using (FileSystemStream output = _fs.File.Create(path)) {
       await content.CopyToAsync(output, cancellationToken);
       RunTrace.Write("workspace", $"Wrote {Show(path)} ({output.Length} bytes)");
@@ -132,6 +148,8 @@ internal sealed class WorkspaceTransaction : IDisposable {
         && _fs.File.GetAttributes(path).HasFlag(FileAttributes.Hidden);
     Record(new JournalEntry(JournalOp.Backup, path, backup, wasHidden));
     _fs.File.Move(path, backup);
+    Named(path, false);
+    Named(backup, true);
     RunTrace.Write("workspace", $"Moved {Show(path)} to the backup {Show(backup)}");
     _fs.SetHidden(backup, true);
   }
@@ -145,19 +163,33 @@ internal sealed class WorkspaceTransaction : IDisposable {
     string directory = _fs.Path.GetDirectoryName(path)!;
     string name = $".{_fs.Path.GetFileName(path)}.bak";
     // When paths are case-insensitive, a name equal to an existing one so is taken.
-    HashSet<string> names = _paths.IgnoresCase
-        ? new(_fs.Directory.EnumerateFileSystemEntries(directory).Select(_fs.Path.GetFileName)
-            .OfType<string>(), _paths.Comparer)
-        : [];
+    HashSet<string>? names = null;
+    if (_paths.IgnoresCase && !_names.TryGetValue(directory, out names)) {
+      names = new(_fs.Directory.EnumerateFileSystemEntries(directory).Select(_fs.Path.GetFileName)
+          .OfType<string>(), _paths.Comparer);
+      _names[directory] = names;
+    }
+
     string backup = _fs.Path.Join(directory, name);
     for (int i = 1;
         _fs.File.Exists(backup) || _fs.Directory.Exists(backup) || _reserved.Contains(backup)
-            || names.Contains(_fs.Path.GetFileName(backup));
+            || (names?.Contains(_fs.Path.GetFileName(backup)) ?? false);
         i++) {
       backup = _fs.Path.Join(directory, $"{name}{i}");
     }
 
     return backup;
+  }
+
+  private void Named(string path, bool exists) {
+    if (_names.Count > 0 && _fs.Path.GetDirectoryName(path) is string directory
+        && _names.TryGetValue(directory, out HashSet<string>? names)) {
+      if (exists) {
+        names.Add(_fs.Path.GetFileName(path));
+      } else {
+        names.Remove(_fs.Path.GetFileName(path));
+      }
+    }
   }
 
   #endregion
@@ -228,6 +260,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     errors.AddRange(undoErrors);
     CloseJournal(left, committed: false, errors);
     _entries.Clear();
+    _names.Clear();
     _committed = false;
     RunTrace.Write("journal", $"Rolled back the operation ({left.Count} changes left to undo)");
     return errors;

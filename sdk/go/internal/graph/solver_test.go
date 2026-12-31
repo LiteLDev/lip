@@ -125,127 +125,54 @@ func TestSolve_SameIdentityClash_BacktracksToOtherVersion(t *testing.T) {
 	equal(t, []string{"github.com/a/a@1.0.0", "github.com/b/b@2.0.0"}, names(got))
 }
 
-func TestSolve_ModNameClash_BacktracksToOlderVersion(t *testing.T) {
+func TestSolve_BuildClash_BacktracksToOlderVersion(t *testing.T) {
 	r := newResolver()
-	r.add(pkg("github.com/a/a", "2.0.0", pkgOpts{mod: "Shared"}))
-	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mod: "A"}))
-	r.add(pkg("github.com/b/b", "1.0.0", pkgOpts{mod: "sHARED"}))
+	r.add(pkg("github.com/a/a", "2.0.0", pkgOpts{clash: "Shared"}))
+	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{clash: "A"}))
+	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{variant: "client", clash: "sHARED"}))
 
-	got := solve(t, r, []Request{request("github.com/a/a"), request("github.com/b/b")}).Order
+	got := solve(t, r, []Request{request("github.com/a/a"), request("github.com/a/a#client")}).Order
 
-	equal(t, []string{"github.com/a/a@1.0.0", "github.com/b/b@1.0.0"}, names(got))
+	equal(t, []string{"github.com/a/a@1.0.0", "github.com/a/a#client@1.0.0"}, names(got))
 }
 
-func TestSolve_ModNameClashDeepInGraph_BacktracksEarlierChoice(t *testing.T) {
+func TestSolve_BuildClashDeepInGraph_BacktracksEarlierChoice(t *testing.T) {
 	r := newResolver()
 	r.add(pkg("github.com/x/x", "2.0.0", pkgOpts{deps: []Dependency{dep("github.com/y/y", "*")}}))
 	r.add(pkg("github.com/x/x", "1.0.0", pkgOpts{}))
-	r.add(pkg("github.com/y/y", "1.0.0", pkgOpts{mod: "Z"}))
-	r.add(pkg("github.com/z/z", "1.0.0", pkgOpts{mod: "z"}))
+	r.add(pkg("github.com/y/y", "1.0.0", pkgOpts{clash: "Z"}))
+	r.add(pkg("github.com/y/y", "1.0.0", pkgOpts{variant: "client", clash: "z"}))
 
-	got := solve(t, r, []Request{request("github.com/x/x"), request("github.com/z/z")}).Order
+	got := solve(t, r, []Request{request("github.com/x/x"), request("github.com/y/y#client")}).Order
 
-	equal(t, []string{"github.com/x/x@1.0.0", "github.com/z/z@1.0.0"}, names(got))
+	equal(t, []string{"github.com/x/x@1.0.0", "github.com/y/y#client@1.0.0"}, names(got))
 }
 
-func TestSolve_ModNameClashUnavoidable_ListsBlockedCandidates(t *testing.T) {
+func TestSolve_BuildClashUnavoidable_ListsBlockedCandidates(t *testing.T) {
 	r := newResolver()
-	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mod: "Foo"}))
-	r.add(pkg("github.com/b/b", "1.0.0", pkgOpts{mod: "FOO"}))
+	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{clash: "Foo"}))
+	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{variant: "client", clash: "FOO"}))
 
-	msg := solveFails(t, r, []Request{request("github.com/a/a"), request("github.com/b/b")})
+	_, err := Solve(context.Background(), Problem{Requests: []Request{request("github.com/a/a"),
+		request("github.com/a/a#client")}, Resolver: r})
 
-	want := "You requested github.com/b/b (any version), but no version of it fits: " +
-		"github.com/b/b@1.0.0 (from github.com/b/b@1.0.0) is a mod of the same mod name 'FOO' " +
-		"as github.com/a/a@1.0.0 (from github.com/a/a@1.0.0)."
-	if !strings.Contains(msg, want) {
-		t.Fatal(msg)
-	}
-}
-
-func TestSolve_ModAmongFilePackages_DownloadsOnlyItsMcmodAssetOnce(t *testing.T) {
-	r := newResolver()
-	var downloads []string
-	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mod: "Same", downloads: &downloads}))
-	r.add(pkg("github.com/b/b", "1.0.0", pkgOpts{}))
-	r.add(pkg("github.com/c/c", "1.0.0", pkgOpts{}))
-
-	got := solve(t, r, []Request{request("github.com/a/a"), request("github.com/b/b"),
-		request("github.com/c/c")}).Order
-
-	if len(got) != 3 {
-		t.Fatal(names(got))
-	}
-	equal(t, []string{"https://example.com/github.com/a/a/1.0.0.mcmod"}, downloads)
-}
-
-func TestSolve_InvalidModManifest_BlocksCandidate(t *testing.T) {
-	for _, manifest := range []func(string) (string, error){missingManifest, invalidManifest} {
-		r := newResolver()
-		r.add(pkg("github.com/a/a", "2.0.0", pkgOpts{mcmod: manifest}))
-		r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mod: "A"}))
-
-		got := solve(t, r, []Request{request("github.com/a/a")}).Order
-
-		equal(t, []string{"github.com/a/a@1.0.0"}, names(got))
-	}
-}
-
-func TestSolve_OnlyCandidateHasNoModManifest_FailsNamingIt(t *testing.T) {
-	r := newResolver()
-	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mcmod: missingManifest}))
-
-	msg := solveFails(t, r, []Request{request("github.com/a/a")})
-
-	if !strings.Contains(msg, "Cannot install github.com/a/a 1.0.0: its asset of type \"mcmod\""+
-		" has no manifest.json") {
-		t.Fatal(msg)
-	}
-}
-
-func TestSolve_McmodAssetCannotBeObtained_BlocksCandidate(t *testing.T) {
-	r := newResolver()
-	r.add(pkg("github.com/a/a", "2.0.0", pkgOpts{mcmod: unavailableAsset}))
-	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mod: "A"}))
-
-	got := solve(t, r, []Request{request("github.com/a/a")}).Order
-
-	equal(t, []string{"github.com/a/a@1.0.0"}, names(got))
-}
-
-func TestSolve_McmodAssetCannotBeObtained_KeepsCause(t *testing.T) {
-	r := newResolver()
-	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mcmod: unavailableAsset}))
-
-	_, err := Solve(context.Background(), Problem{Requests: []Request{request("github.com/a/a")},
-		Resolver: r})
-
-	re, ok := err.(*ResolutionError)
-	if !ok || len(re.Causes) != 1 || !strings.Contains(re.Causes[0].Error(), "404") {
+	want := "You requested github.com/a/a#client (any version), but no version of it fits: " +
+		"github.com/a/a#client@1.0.0 (from github.com/a/a#client@1.0.0) is another build of the same" +
+		" package as github.com/a/a@1.0.0 (from github.com/a/a@1.0.0) (lip installs one of them)."
+	if !errors.Is(err, ErrBuildClash) || !strings.Contains(err.Error(), want) {
 		t.Fatal(err)
 	}
 }
 
-func TestSolve_InstalledModOfSameModName_BlocksCandidate(t *testing.T) {
+func TestSolve_InstalledBuildClash_BlocksCandidate(t *testing.T) {
 	r := newResolver()
-	r.add(pkg("github.com/a/a", "2.0.0", pkgOpts{mod: "Taken"}))
-	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{mod: "A"}))
-	installed := pkg("github.com/other/other", "1.0.0", pkgOpts{mod: "taken"})
+	r.add(pkg("github.com/a/a", "2.0.0", pkgOpts{clash: "Taken"}))
+	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{clash: "A"}))
+	installed := pkg("github.com/a/a", "1.0.0", pkgOpts{variant: "client", clash: "taken"})
 
 	got := solve(t, r, []Request{request("github.com/a/a")}, installed).Order
 
-	equal(t, []string{"github.com/a/a@1.0.0", "github.com/other/other@1.0.0"}, names(got))
-}
-
-func TestSolve_InstalledModsOfSameModName_Fails(t *testing.T) {
-	a := pkg("github.com/a/a", "1.0.0", pkgOpts{mod: "Same"})
-	b := pkg("github.com/b/b", "1.0.0", pkgOpts{mod: "same"})
-
-	msg := solveFails(t, newResolver(), nil, a, b)
-
-	if !strings.Contains(msg, "are mods of the same mod name") {
-		t.Fatal(msg)
-	}
+	equal(t, []string{"github.com/a/a@1.0.0", "github.com/a/a#client@1.0.0"}, names(got))
 }
 
 func TestSolve_InstalledPackagesOfSameIdentity_Fails(t *testing.T) {
@@ -610,11 +537,11 @@ func TestInstallOrderIndices_SelfEdgesAndOutOfRange_AreIgnored(t *testing.T) {
 
 const base = "github.com/base/base"
 
-func addCount(r *fakeResolver, spec string, count int, deps []Dependency, mod func(int) string) {
+func addCount(r *fakeResolver, spec string, count int, deps []Dependency, clash func(int) string) {
 	for i := count - 1; i >= 0; i-- {
 		o := pkgOpts{deps: deps}
-		if mod != nil {
-			o.mod = mod(i)
+		if clash != nil {
+			o.clash = clash(i)
 		}
 		r.add(pkg(spec, fmt.Sprintf("%d.0.0", i), o))
 	}
@@ -653,7 +580,7 @@ func TestSolve_NewestVersionsClash_ProducesCandidatesOnlyUntilOneFits(t *testing
 		}
 		return "Base"
 	})
-	installed := pkg("github.com/other/other", "1.0.0", pkgOpts{mod: "taken"})
+	installed := pkg(base, "1.0.0", pkgOpts{variant: "client", clash: "taken"})
 
 	got := solve(t, r, []Request{request(base)}, installed).Order
 
@@ -821,4 +748,71 @@ func TestSolve_SpeculativeResolver_ReadsAheadTheRequirementsItMeetsWithTheSameRe
 		t.Fatalf("scopes %d, ended %d", sr.scopes, sr.ended)
 	}
 	equal(t, []string{"github.com/a/app", "github.com/a/lib >=1.0.0"}, sr.prefetched)
+}
+
+func TestSolve_IdentityTakenByMemberThatCannotSatisfy_StopsEnumerating(t *testing.T) {
+	r := newResolver()
+	addCount(r, base, 300, nil, nil)
+	installed := pkg(base, "5.0.0", pkgOpts{})
+	app := pkg("github.com/app/app", "1.0.0", pkgOpts{deps: []Dependency{dep(base, ">=100.0.0")}})
+
+	msg := solveFails(t, r, nil, installed, app)
+
+	if !strings.Contains(msg, "has the same identity as") || r.produced != 1 {
+		t.Fatal(msg, r.produced)
+	}
+}
+
+// localOf is a Problem.Local over installed packages.
+func localOf(installed ...Candidate) func(Ref, Constraint) Candidate {
+	return func(source Ref, rng Constraint) Candidate {
+		for _, c := range installed {
+			if Fold(c.Identity()) == specIdentity(source) && (rng == nil || rng.Contains(c.Version())) {
+				return c
+			}
+		}
+		return nil
+	}
+}
+
+// REQ-WKS-002: installed packages satisfy dependencies without the resolver.
+func TestSolve_Local_SatisfiesWithoutResolving(t *testing.T) {
+	lib := pkg(base, "1.2.0", pkgOpts{source: base + "@branch:main"})
+	app := pkg("github.com/app/app", "1.0.0", pkgOpts{deps: []Dependency{dep(base, "^1.0.0")}})
+	for _, preferred := range []bool{false, true} {
+		r := &speculativeResolver{fakeResolver: newResolver()}
+		p := Problem{Requests: []Request{{Source: parseRef("github.com/app/app@1.0.0"), Local: app}},
+			Pinned: []Candidate{lib}, Local: localOf(lib, app), Resolver: r}
+		if preferred {
+			p.Pinned, p.Preferred = nil, []Candidate{lib, app}
+		}
+		s, err := Solve(context.Background(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, []string{base + "@1.2.0", "github.com/app/app@1.0.0"}, names(s.Order))
+		if !slices.Equal(s.Dependencies[1], []int{0}) || !slices.Equal(s.RequestSatisfiers, []int{1}) {
+			t.Fatal(s.Dependencies, s.RequestSatisfiers)
+		}
+		if len(r.calls) > 0 || len(r.prefetched) > 0 {
+			t.Fatal(r.calls, r.prefetched)
+		}
+	}
+}
+
+// REQ-WKS-002: when keeping the installed package leads to no valid set, the
+// dependency is resolved from its source.
+func TestSolve_Local_FallsBackToResolver(t *testing.T) {
+	r := newResolver()
+	r.addVersions(base, "2.0.0", "1.0.0")
+	r.add(pkg("github.com/b/b", "1.0.0", pkgOpts{deps: []Dependency{dep(base, "^2.0.0")}}))
+	r.add(pkg("github.com/a/a", "1.0.0", pkgOpts{deps: []Dependency{dep(base, "*"), dep("github.com/b/b", "*")}}))
+	lib := pkg(base, "1.0.0", pkgOpts{})
+
+	s, err := Solve(context.Background(), Problem{Requests: []Request{request("github.com/a/a")},
+		Preferred: []Candidate{lib}, Local: localOf(lib), Resolver: r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, []string{base + "@2.0.0", "github.com/b/b@1.0.0", "github.com/a/a@1.0.0"}, names(s.Order))
 }
