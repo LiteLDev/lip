@@ -24,8 +24,8 @@ filesystem:
   write:
     - "/dev/null"                                     # discard response bodies and command diagnostics
     - "<tmp>/**"                                      # "Installing", steps 3-4
-    - "<install>/**"                                  # "Installing", step 5 (P.tmp renamed to P, made executable)
-    - "<apps>/lip.desktop"                            # "Registration" (Linux, through lip.desktop.tmp)
+    - "<install>/**"                                  # "Installing", step 5
+    - "<apps>/lip.desktop"                            # "Registration" (Linux)
     - "the rc file of the shell: <zdot>/.zshrc, ${HOME}/.bash_profile, ${HOME}/.bash_login, ${HOME}/.profile, ${HOME}/.bashrc or ${HOME}/.config/fish/config.fish"  # "PATH", case 3 (appended)
     - "/dev/tty"                                      # "PATH", case 3 (the question)
   create:
@@ -74,7 +74,7 @@ subprocess:
     # install.sh(1) states the effects of these, not the tools; the script uses them for those effects:
     - "mktemp, tar, ditto (macOS), unzip, mkdir, mv, rm, chmod, dirname"
     - "find"                                          # "Installing", step 5: list extracted regular files
-    - "cp"                                            # "Installing", step 5: copy each file to P.tmp
+    - "cp"                                            # "Installing", step 5
     - "awk"                                           # "PATH": check startup files for directory forms
     - "grep"                                          # "PATH": check for an existing PATH line
     - "tail"                                          # "PATH": check for a trailing line break
@@ -82,7 +82,7 @@ subprocess:
 
 system:
   clock: false
-  random: true    # the name of the temporary directory (mktemp -d)
+  random: true    # the name of the temporary directory
   hardware:
     - "operating system and processor architecture (uname, Rosetta 2 translation)"  # "Terms", "platform"
 
