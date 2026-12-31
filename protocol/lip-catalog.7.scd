@@ -6,9 +6,7 @@ lip-catalog - the catalogue of mods of levimc.org, and what lip and the launcher
 
 # DESCRIPTION
 
-The *catalogue* is the set of JSON files below *https://levimc.org/api/v5/mods/*, version 5 of the API of levimc.org, the only version that the programs read. *lip* reads it in its interface (*lip-tui*(1)) and when it opens a link (*lip-uri*(7)); LeviLauncher and LeviLauncher for Android, the *launchers*, read it to list mods and to install them into their instances, the workspaces whose side is *"client"* (*lip-workspace*(7), "Workspaces of the client"). This page defines what these programs read from it, and what they derive from what they read. A program that reads the catalogue is a *client of the catalogue*.
-
-The catalogue only tells what a mod is and where it fits: what a program installs is decided by the package that it installs (*lip-package*(7)), as a workspace operation decides it (*lip-workspace*(7)).
+The *catalogue* is the set of JSON files below *https://levimc.org/api/v5/mods/*. A program that reads it is a *client of the catalogue*: *lip*, in its interface (*lip-tui*(1)) and when it opens a link (*lip-uri*(7)), and the launchers (*lip-workspace*(7), "Workspaces of the client"). This page defines what they read from it, and what they derive from that. The catalogue only tells what a mod is and where it fits: a workspace operation decides what is installed (*lip-workspace*(7)).
 
 ## Files
 
@@ -19,25 +17,17 @@ The catalogue only tells what a mod is and where it fits: what a program install
 |  *https://levimc.org/api/v5/mods/<id>/index.json*
 :  The *file of the mod* whose member *id* in *index.json* is *<id>*, written as it is, */* included.
 
-An id that *index.json* does not list may have a file of its own: *github.com/LiteLDev/LeviLamina*, which no mod of *index.json* is, has the file *https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json*, the *file of LeviLamina*, which "Compatibility of the server" and "Compatibility of the client" read. The *versions* that the file of a mod lists may be shown, as the SDKs give them (*lip-sdk*(3), "Version lists"); they decide nothing: the versions of a package are those of its source (*lip-package*(7), "Resolution"), those of a remote repository its version tags, for the packages of LiteLDev as for any other. The game, *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds*, has no file: its versions are those of its builds (*lip-sdk*(3), "Game versions").
+An id that *index.json* does not list may have a file of its own: *github.com/LiteLDev/LeviLamina*, which no mod of *index.json* is, has the file *https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json*, the *file of LeviLamina*, which "Compatibility of the server" and "Compatibility of the client" read. The versions that the file of a mod lists are only shown: the versions of a package are those of its source (*lip-sdk*(3), "Version lists"). The game has no file.
 
 A client of the catalogue reads a file of it with an HTTPS GET of its URL, following redirects, whatever *github\_proxy* (*config.toml*(5)) is. A file of the catalogue that cannot be read, or that is not a JSON object, is not a failure of a command: what it would tell is not known.
 
-*lip* keeps each file that it reads in the cache, as the *http-<H>* entry of its URL with its *http-<H>.meta* entry (*lip-userspace*(7), "Cache"), and writes nothing else that it reads from them to a file:
-
-- When the *fetched* of the meta entry is less than 10 minutes ago, *lip* reads the file from the cache, and sends no request.
-- Otherwise it sends the GET, with the header *If-None-Match* with the *etag*, and *If-Modified-Since* with the *last\_modified*, that the meta entry records, when the *http-<H>* entry exists. A response of status 304 says that the file is unchanged: *lip* reads the entry, and writes the meta entry again with the time now. A response of status 2xx is the file: *lip* writes the entry and its meta entry.
-- When the request fails, or its response has another status, *lip* reads the *http-<H>* entry when it exists, however old it is.
-
-A launcher keeps the files it reads in a cache of its own, whose location and content are not defined here, by the same rules: a file read less than 10 minutes ago is read from the cache; an older one is asked for again with *If-None-Match* and *If-Modified-Since* from the response that gave it, a response of status 304 keeping it; and one that cannot be read again is read from the cache, however old it is.
-
-Within one process, a file read less than 10 minutes ago may be used again without reading the cache.
+A client of the catalogue keeps the files that it reads in its cache (*lip-userspace*(7), "Cache", for *lip*), and writes nothing else that it reads from them to a file. A file read less than 10 minutes ago is not asked for again. An older one is, and is read from the cache, however old it is, when it is unchanged or cannot be read again.
 
 ## Members
 
 A client of the catalogue reads the members below, and no other. A member that is missing, or that is not of the type stated, is read as the value that the table gives for it, or as missing when it gives none. Text that the programs only show to the user is shown as it is; how is not defined here.
 
-*index.json* is an object whose member *mods* is an array of objects, one for each *mod*, in the order of *relevance*. A mod whose *id* is missing, or empty, or equal, ASCII case-insensitively, to the *id* of a mod before it, is left out. An *id* is read and compared as given, white space included: an *id* of white space is not empty, and *" a"* is not *"a"*.
+*index.json* is an object whose member *mods* is an array of objects, one for each *mod*, in the order of *relevance*. A mod whose *id* is missing, or empty, or equal, ASCII case-insensitively, to the *id* of a mod before it, is left out. An *id* is read and compared as given, white space included.
 
 [[ *Member of a mod*
 :[ *Value*
@@ -64,11 +54,11 @@ A client of the catalogue reads the members below, and no other. A member that i
 |  *requiredBy*
 :  A number; 0 when missing. Shown.
 |  *kinds*
-:  An array of strings: what the latest version of the mod installs, *"modpack"* alone, or any of *"mod"*, *"addon"* and *"world"*; and *"library"* besides them when an entry of the latest version has the fake dependency *@library*, as written or as the transitional rule of *lip-package*(7), "Dependency kinds" reads it. Other strings are left out; without any but *"library"*, *"mod"* is read too. A mod is a *modpack*, its latest version a modpack (*lip-package*(7), "Resolution"), when its *kinds* has *"modpack"*, and a *library* when it has *"library"*; a client of the catalogue may show libraries apart, and installs them as any other mod.
+:  An array of strings: what the latest version of the mod installs, *"modpack"* alone, or any of *"mod"*, *"addon"* and *"world"*; and *"library"* besides them when an entry of the latest version has the fake dependency *@library* (*lip-package*(7), "Dependency kinds"). Other strings are left out; without any but *"library"*, *"mod"* is read too. A mod is a *modpack*, its latest version a modpack (*lip-package*(7), "Resolution"), when its *kinds* has *"modpack"*, and a *library* when it has *"library"*.
 |  *games*
 :  The *games* of the latest version of the mod ("Games"). Shown, and used to filter, by *lip* with its member *server* and by a launcher with its member *client*; how is not defined here.
 
-A *stars* or a *downloads* whose value is negative, has a fraction or is not a number is read as if the member were missing. Whether a number is an integer depends on its value, not on how it is written: *3.0* and *1e2* are the integers 3 and 100, and *2.5* has a fraction.
+A *stars* or a *downloads* whose value is negative, has a fraction or is not a number is read as if the member were missing. *3.0* and *1e2* are integers.
 
 The file of a mod is an object; besides the members of a mod above, which it may have too, a client of the catalogue reads:
 
@@ -104,11 +94,11 @@ A version:
 |  *builds*
 :  An object whose member *client*, when it is an array, holds strings, the builds of the client of the game, such as *1.26.60.05*, that the version runs on as the catalogue derives them. Read only in the file of LeviLamina ("Compatibility of the client"); its other members are not read.
 
-A key of *deps*, of a mod or of an entry, is read as a key of *deps* of a package file is, by its kind (*lip-package*(7), "Dependency kinds"): a short key stands for *github.com/LiteLDev/* followed by it, so that *LeviLamina* and *LeviLamina#lua* name *github.com/LiteLDev/LeviLamina*; a virtual dependency, *minecraft* or *bds* in any of its forms, is a dependency on the game, a *game dependency*; and the fake dependency *@modpack* names no package: it says that the entry is that of a modpack, and is not a dependency.
+A key of *deps*, of a mod or of an entry, is read as a key of *deps* of a package file is (*lip-package*(7), "Dependency kinds").
 
 *Games*
 
-The *games* of a mod or of a version is an object whose members *server* and *client*, when they are arrays, hold the versions of the game, each a string *a.b.c*, that the mod or the version runs on as a server and as a client, as the catalogue derives them along all of its dependencies, on the game, on the loader and on other packages, directly or through other packages. A game version is *one of* them when its *release* is: for a version of the server, *a.b.c* of *a.b.c* and of *a.b.c-patch.d*; for the game of an instance, as "Compatibility of the client" defines. When *games* has no such member, the catalogue does not say, which is not the same as an empty array.
+The *games* of a mod or of a version is an object whose members *server* and *client*, when they are arrays, hold the versions of the game, each a string *a.b.c*, that the mod or the version runs on as a server and as a client, as the catalogue derives them along all of its dependencies. A game version is *one of* them when its *release* is: for a version of the server, *a.b.c* of *a.b.c* and of *a.b.c-patch.d*; for the game of an instance, as "Compatibility of the client" defines. When *games* has no such member, the catalogue does not say, which is not the same as an empty array.
 
 ## Popularity
 
@@ -118,7 +108,7 @@ Every client of the catalogue ranks the mods of *index.json* by how popular they
 - The *percentile* of mod i is k\_i / N: 0 for a mod that no mod is above, and below 1.
 - The *heat* of mod i is round(sqrt((S[k<sub>i</sub>] + 1) × (D[k<sub>i</sub>] + 1))) − 1, an integer, S and D indexed from 0, rounding halfway values away from zero, computed in IEEE 754 double precision.
 
-So the heat never rises with k, and is never above the heat of the stars and downloads of the mod itself. Ordering the mods by popularity orders them by ascending percentile. *tests/sdk/conformance/catalog/heat.json* holds mods with the k, the percentile and the heat that each must have, and *tests/sdk/conformance/catalog/heat-edge.json* lists of mods, as *index.json* has them, with the mods that are left in and what each must have.
+Ordering the mods by popularity orders them by ascending percentile. *tests/sdk/conformance/catalog/heat.json* and *heat-edge.json* hold cases.
 
 ## Versions and variants
 
@@ -128,9 +118,9 @@ A version is a *prerelease* when its *version* contains *-*, whatever else the f
 
 A version read from a *tooth.json* keeps the build of a mod for the client in the variant *client*, or in *client\_<y>* beside the variant *<y>*, *<y>* one or more characters; a version read from a package file keeps it in an entry of the side *"client"* of *""*, or of *<y>*. In this section, an entry is *of the side "client"* when its *side* is *"client"*, compared exactly.
 
-The catalogue *folds* the versions read from a *tooth.json*, so that both show the same variants: in a version whose *format* is not the number 4, a variant L that is *client* or *client\_<y>*, and that has an entry of the side *"client"*, is not in *variants*; its entries of the side *"client"* are among those of its *base*, *""* for *client* and *<y>* for *client\_<y>*, and its other entries are left out of the file. So a variant *client* or *client\_<y>* of such a version has no entry of the side *"client"*, while a version of format 4 has its variant *client* as its package file has it. The variant of *latest* names the base of a variant so folded. A client of the catalogue reads *variants* and *latest* as the file has them, and folds nothing itself. The files below *tests/sdk/conformance/catalog/mods/* are files of the catalogue that hold versions of both kinds.
+The catalogue *folds* the versions read from a *tooth.json*, so that both show the same variants: in a version whose *format* is not the number 4, a variant L that is *client* or *client\_<y>*, and that has an entry of the side *"client"*, is not in *variants*; its entries of the side *"client"* are among those of its *base*, *""* for *client* and *<y>* for *client\_<y>*, and its other entries are left out of the file. The variant of *latest* names the base of a variant so folded. A client of the catalogue reads *variants* and *latest* as the file has them, and folds nothing itself.
 
-When a launcher installs a variant V of a version that is not of format 4, read from a *tooth.json*, it asks for the variant *client*, when V is *""*, or *client\_<V>* otherwise, which the package of that version has for the client (*lip-compatibility*(7), "tooth.json"), unless the *variants* of that version has a variant of that name, or V is itself such a variant; when the release has no such variant, it asks for V. *tests/sdk/conformance/catalog/installvariant.json* holds variants of versions with the variant that a launcher asks for. *lip* installs no such variant: the variants of the server of such a version are those of its *tooth.json* other than *client* and *client\_<y>*.
+When a launcher installs a variant V of a version that is not of format 4, read from a *tooth.json*, it asks for the variant *client*, when V is *""*, or *client\_<V>* otherwise, which the package of that version has for the client (*lip-compatibility*(7), "tooth.json"), unless the *variants* of that version has a variant of that name, or V is itself such a variant; when the release has no such variant, it asks for V. *tests/sdk/conformance/catalog/installvariant.json* holds cases.
 
 *Offered variants*
 
@@ -139,7 +129,7 @@ The *offered variants* of a version are, in this order:
 - for *lip*, the variants that have an entry of the side *"server"*, other than a variant *client* or *client\_<y>* of a version whose *format* is not the number 4, which "tooth.json" (*lip-compatibility*(7)) reads for the client only: *""*, then the others in the order the file first names them. The offered variants of a mod are those of its versions, in the same order. *lip* offers first the variant of *latest* when the latest version offers it, and otherwise the first that the latest version offers.
 - for a launcher, the variants that have a client entry ("Compatibility of the client"): *client*, then *""*, then the others in ordinal order of their names. A launcher offers first the first of them.
 
-A version without *variants* offers the variant *""* alone. *tests/sdk/conformance/catalog/offered.json* holds the versions of the files of *tests/sdk/conformance/catalog/mods/* with the variants that each offers, and the variant that *lip* offers first.
+A version without *variants* offers the variant *""* alone. *tests/sdk/conformance/catalog/offered.json* holds cases.
 
 ## Compatibility of the server
 
@@ -151,19 +141,19 @@ The *game* of a workspace of the server is the build of its game (*lip-package*(
 	- on *github.com/LiteLDev/LeviLamina*, with any variant: a range that contains the loader; a workspace without a loader fits no such entry;
 	- a game dependency, when the version has no *games* with *server*: a range that contains the game; a workspace without a game fits no such entry.
 
-A range that is not a range (*lip-package*(7), "Terms"), or a game or a loader that is not a version, rules nothing out. So a variant that depends on neither fits every workspace whose game its *games* names. The versions of a mod that fit a workspace are listed in the order of its file, the newest first.
+A range that is not a range (*lip-package*(7), "Terms"), or a game or a loader that is not a version, rules nothing out. The versions of a mod that fit a workspace are listed in the order of its file, the newest first.
 
-A version of LeviLamina, as the file of LeviLamina ("Files") lists it, is *for* the versions of the game that the range of a game dependency of one of its entries of the side *"server"* for the platform *"win-x64"*, or without *platform*, contains. The *versions of LeviLamina for* a version of the game are those of the file of LeviLamina that are for it, those that are not prereleases first, each in the order of the file. The *loader for* a version of the game is the first of them; when there is none, or the file of LeviLamina cannot be read, there is none. *lip* reads the file of LeviLamina to list and to choose the versions of LeviLamina for a game (*lip-setup*(1), "The loader", *lip-tui*(1), "Server setup"); it still obtains the package of the version it chooses from its source (*lip-package*(7), "Remote repositories").
+A version of LeviLamina, as the file of LeviLamina ("Files") lists it, is *for* the versions of the game that the range of a game dependency of one of its entries of the side *"server"* for the platform *"win-x64"*, or without *platform*, contains. The *versions of LeviLamina for* a version of the game are those of the file of LeviLamina that are for it, those that are not prereleases first, each in the order of the file. The *loader for* a version of the game is the first of them; when there is none, or the file of LeviLamina cannot be read, there is none.
 
 ## Compatibility of the client
 
 A launcher installs into an instance only entries whose *side* is *"client"*, compared exactly, and whose *platform* is the platform of the instance (*lip-workspace*(7), "Workspaces of the client"), compared ASCII case-insensitively. Of a variant v of a version, these are its *client entries*; a version without them is not offered in v.
 
-The *game of an instance* is the build of the client of Minecraft that it runs, as the launcher, its game provider, names it (*lip-package*(7), "The client game"), such as *1.21.50.07*. Its *release* and its *patch*, whether it *satisfies* a range of a game dependency, and whether two games are *equal*, are those of *lip-package*(7), "Game versions", the one rule of the server and the client. *tests/sdk/conformance/catalog/clientgame.json* holds games and ranges with whether each game satisfies each range.
+The *game of an instance* is the build of the client of Minecraft that it runs, as the launcher, its game provider, names it (*lip-package*(7), "The client game"), such as *1.21.50.07*. Its *release* and its *patch*, whether it *satisfies* a range of a game dependency, and whether two games are *equal*, are those of *lip-package*(7), "Game versions".
 
-The *loader list* is read from the file of LeviLamina ("Files"), which a launcher reads and keeps as it does every file of the catalogue; it *can be read* when that file can. For each version V of that file, in its order, each string of the *client* of its *builds* ("Members") that is a game of an instance is a game for which the loader list has the *version* of V; strings that are not games are left out, and so is a version that the loader list already has for that string. A game of an instance has the versions that the loader list has for the games equal to it, each version once, in the order of the file. *tests/sdk/conformance/catalog/loaderlist.json* holds the loader list of *tests/sdk/conformance/catalog/mods/github.com/LiteLDev/LeviLamina/index.json*, and games with the versions that each has.
+The *loader list* is read from the file of LeviLamina ("Files"); it *can be read* when that file can. For each version V of that file, in its order, each string of the *client* of its *builds* ("Members") that is a game of an instance is a game for which the loader list has the *version* of V; strings that are not games are left out, and so is a version that the loader list already has for that string. A game of an instance has the versions that the loader list has for the games equal to it, each version once, in the order of the file. *tests/sdk/conformance/catalog/loaderlist.json* holds cases.
 
-Of a variant v of a version, its *loader ranges* are the ranges of the dependencies of its client entries on *github.com/LiteLDev/LeviLamina*, with any variant; its *game ranges* those of its game dependencies; and its *games* the *client* of its *games*. When it has none of these three and has other dependencies, it has the loader ranges and the game ranges *inherited* along them: breadth first, from each dependency in ordinal order of its key, a package found by its id in the catalogue, at most once, and at most 8 dependencies deep, gives the loader ranges and the game ranges of the newest version of its offered variant ("Offered variants") whose version satisfies the range of the dependency; when it gives none, its own other dependencies are searched the same way. So a mod that depends on a mod that depends on LeviLamina fits where that mod fits.
+Of a variant v of a version, its *loader ranges* are the ranges of the dependencies of its client entries on *github.com/LiteLDev/LeviLamina*, with any variant; its *game ranges* those of its game dependencies; and its *games* the *client* of its *games*. When it has none of these three and has other dependencies, it has the loader ranges and the game ranges *inherited* along them: breadth first, from each dependency in ordinal order of its key, a package found by its id in the catalogue, at most once, and at most 8 dependencies deep, gives the loader ranges and the game ranges of the newest version of its offered variant ("Offered variants") whose version satisfies the range of the dependency; when it gives none, its own other dependencies are searched the same way.
 
 A variant of a version *runs on* a game G when:
 
@@ -179,7 +169,7 @@ When the user asks a launcher to install a variant v of a mod of the catalogue i
 . *What it does.* The operation *installs* the package when it is not installed; when it is, it *upgrades* or *downgrades* it to a newer or an older version, *marks* it explicitly installed when it is installed at that version as a dependency package, and otherwise *reinstalls* it.
 . *When it refuses.* The launcher refuses to install, saying why, by the first of these that applies: the version needs the loader and the loader list cannot be read; the version needs the loader, has game ranges or has games, and does not run on the game of the instance; the version needs the loader and the launcher cannot tell whether LeviLamina is installed; LeviLamina must be installed and there is no loader choice; or the user named a loader that is not among the loader choices.
 
-Otherwise it installs the loader, as step 2 decides, then the package argument *<id>#<v>@<version>*, *#<v>* left out for the default variant, the variant asked for as "Legacy client variants" defines, each by a workspace operation of the instance. The operation decides what it installs; when it fails, nothing of it is installed (*lip-workspace*(7), "Atomicity").
+Otherwise it installs the loader, as step 2 decides, then the package argument *<id>#<v>@<version>*, *#<v>* left out for the default variant, the variant asked for as "Legacy client variants" defines, each by a workspace operation of the instance.
 
 The version that an update of a package installs is the one that step 1 picks, without a version named, for the offered variant that a launcher offers first, when it runs on the game of the instance, and none otherwise; when the game of the instance is not known, or the loader list cannot be read, it is the latest version.
 
@@ -194,7 +184,7 @@ The versions of the game that a launcher can set up for an instance are, here, t
 
 ## Versions of the client
 
-The *versions of the client* of a platform, the versions of the client of Minecraft that the launchers can set up on it, are read from one of these files of levimc.org, which a launcher reads and keeps as it does the files of the catalogue ("Files"), platforms compared ASCII case-insensitively:
+The *versions of the client* of a platform are read from one of these files of levimc.org, which a launcher reads and keeps as the files of the catalogue ("Files"), platforms compared ASCII case-insensitively:
 
 [[ *Platform*
 :[ *File*
@@ -206,11 +196,11 @@ The *versions of the client* of a platform, the versions of the client of Minecr
 :  *https://levimc.org/api/v5/mc/android/versions/index.json*
 :  An object whose member *arm64-v8a*, *armeabi-v7a*, *x86\_64* or *x86*, for these platforms in this order, when it is an array, holds objects whose member *version* is a string: a version of the client, a preview when the member *beta* of the object is *true*.
 
-A platform not in this table has no versions of the client. Each version of the client is read in the order of the file; one that is not a game of an instance ("Compatibility of the client"), or that is equal to one before it, is left out. Other members of the files, such as what a launcher installs a version from, are not defined here; a file that cannot be read, or that is not a JSON object, has no versions. The games that a launcher installs as the game provider of its instances (*lip-package*(7), "The client game") are of these versions. The builds of the server are those of the builds list (*lip-package*(7), "The server"); *lip-sdk*(3), "Game versions" gives the builds of both sides in one form. *tests/sdk/conformance/mc/clientversions.json* holds the versions of the client of *tests/sdk/conformance/mc/gdk-versions.json* and *tests/sdk/conformance/mc/android-versions.json*, and of other files.
+A platform not in this table has no versions of the client. Each version of the client is read in the order of the file; one that is not a game of an instance ("Compatibility of the client"), or that is equal to one before it, is left out. Other members of the files, such as what a launcher installs a version from, are not defined here; a file that cannot be read, or that is not a JSON object, has no versions. *tests/sdk/conformance/mc/clientversions.json* holds cases.
 
 # FILES
 
-- *http-<H>* and *http-<H>.meta* entries in the cache directory of *lip*: the files of the catalogue (*lip-userspace*(7), "Cache").
+- The cache directory of *lip* (*lip-userspace*(7), "Cache"): the files of the catalogue.
 
 # SEE ALSO
 

@@ -206,7 +206,7 @@ func (t *Transaction) Reserve(rel string) {
 
 func (t *Transaction) backup(path string) error {
 	backup := t.backupPath(path)
-	// "hidden" is the Windows hidden attribute (protocol/journal.5.scd);
+	// "hidden" is the Windows hidden attribute (sdk/INTERNALS.md);
 	// elsewhere .NET reports every name starting with '.' as hidden.
 	wasHidden := false
 	if runtime.GOOS == "windows" {
@@ -308,7 +308,7 @@ func (t *Transaction) Commit(writeStaged func() error) ([]error, error) {
 	return t.Complete(), nil
 }
 
-// Rollback undoes the operation (protocol/journal.5.scd, "Recovery"): discardLock
+// Rollback undoes the operation (sdk/INTERNALS.md, "Recovery"): discardLock
 // throws its result away (nil: Options.DiscardStaged, else deleting
 // .lip/state.json.tmp, ignoring failures), then every change is undone
 // in reverse order. Best effort: it returns what could not be undone, which
@@ -376,7 +376,7 @@ func (t *Transaction) record(e entry) error {
 
 // Begin is WorkspaceTransaction.Begin: creates the journal with its "Begin"
 // record unless it exists, before the first change or hook command of the
-// operation (protocol/lip-workspace.7.scd, "Carrying out an operation" step 6).
+// operation (sdk/INTERNALS.md, "State file and commit" step 1).
 func (t *Transaction) Begin() error {
 	if t.committed {
 		return bug("The package manager tried to change the workspace after committing the operation. This is a" +

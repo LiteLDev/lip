@@ -273,7 +273,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace));
   }
 
-  /// protocol/lip-run.1.scd, step 4.
+  /// protocol/lip-run.1.scd, step 3.
   [Fact]
   public async Task Run_WithoutServer_Fails() {
     // Act

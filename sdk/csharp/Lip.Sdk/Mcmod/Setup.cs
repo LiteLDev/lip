@@ -610,8 +610,8 @@ internal partial class McmodService {
   }
 
   /// The left out packages of a setup (protocol/lip-setup.1.scd, "Setting up"), which a dry run
-  /// names. The SDK asks nothing about them (protocol/lip-sdk.3.scd, "Packages that an operation
-  /// uninstalls"): lip names them and asks the user before it carries out the setup, from its
+  /// names. The SDK asks nothing about them (protocol/lip-sdk.3.scd, "Host
+  /// interfaces"): lip names them and asks the user before it carries out the setup, from its
   /// dry run (OperationResult.LeftOut).
   private async Task<LeftOutPackages> NameLeftOut(
       List<LockedPackage> leftOut, Candidate game, Candidate? loader, OperationOptions options) {

@@ -878,7 +878,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Install_PreInstallBeforeAnyChange_RunsWithTheJournal() {
     // Arrange: mods exists, so pre_install is the first thing the operation does; the journal
-    // exists before it runs (protocol/lip-workspace.7.scd, "Carrying out an operation" steps 6 and 7).
+    // exists before it runs (sdk/INTERNALS.md, "State file and commit" steps 1 and 2).
     _ws.Fs.Directory.CreateDirectory(_ws.Path("mods"));
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
@@ -903,7 +903,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Uninstall_OnlyHookCommands_RunsThemWithTheJournal() {
     // Arrange: lib owns no file, so uninstalling it changes nothing but runs pre_uninstall
-    // (protocol/lip-workspace.7.scd, "Carrying out an operation" step 4 does not apply).
+    // (protocol/lip-workspace.7.scd, "Carrying out an operation" step 3).
     _ws.Fs.Directory.CreateDirectory(_ws.Path("mods"));
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(

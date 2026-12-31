@@ -45,8 +45,6 @@ lip <command> [<argument>...]
 |  *self-update*
 :  *lip-self-update*(1)
 
-The commands of the command group *pkg* are for developing packages; *self-update* updates *lip* itself; the commands of the command group *daemon* manage the daemon; every other command is for running a server.
-
 Every command other than those of the command group *daemon*, and the interface (*lip-tui*(1)), are carried out by the daemon of the user, as *lip-daemon*(1) defines; this page and the pages of the commands define what is observed from the process started with the command.
 
 ## Terms
@@ -127,9 +125,7 @@ A *package argument* is an operand that names a source (*lip-package*(7), "Sourc
 	Its source is the *file:* URI <https://www.rfc-editor.org/info/rfc8089> of the absolute path of L, followed by the rest of the argument. When L does not exist, the argument is invalid.
 . Any other argument is a remote repository source. When its location (*lip-package*(7), "Sources") contains no */*, the source is *github.com/LiteLDev/* followed by the argument; for example, *LeviLamina@1.9.7* is the source *github.com/LiteLDev/LeviLamina@1.9.7*. Otherwise the source is the argument.
 
-An argument whose source is not valid is invalid. A command with an invalid package argument fails before anything changes.
-
-A package argument is made into the request (source, range) whose range matches every version.
+An argument whose source is not valid is invalid; any other is the request (source, range) whose range matches every version. A command with an invalid package argument fails before anything changes.
 
 ## Environment
 
@@ -138,19 +134,15 @@ A package argument is made into the request (source, range) whose range matches 
 - side: *"server"*. When the state file records another side, the command fails.
 - platform: *"win-x64"*, whatever system *lip* runs on. A state file that records the platform *"linux-x64"* is read as *lip-compatibility*(7), "Workspaces of linux-x64" defines. When the state file records a platform other than these two, the command fails.
 
-A workspace operation has the environment above, and records it in the state file, replacing the one recorded.
-
 ## Workspace operations
 
-Each workspace operation is carried out as *lip-workspace*(7), "Carrying out an operation" defines.
-
-A workspace operation that finds the workspace lock held by another process fails at once, and changes nothing.
+Each workspace operation is carried out as *lip-workspace*(7), "Carrying out an operation" defines, and records its environment in the state file. One that finds the workspace lock held by another process fails at once, and changes nothing.
 
 When the user interrupts *lip* (Ctrl+C) while a workspace operation changes the workspace, the operation is cancelled and undone (*lip-workspace*(7), "Atomicity", rule 2); a second interruption ends *lip* at once, leaving the operation to be recovered (rule 5). An interruption before the workspace starts to change ends *lip* at once.
 
 ## Dry run
 
-With *-n* or *--dry-run*, the command carries out every step that changes nothing, and writes as messages what the operation would do to which packages; the page of the command says what. It does not take the workspace lock. When *.lip/journal* exists, it writes a message that an operation was interrupted, does not recover it, and plans with the workspace as it is. It creates, replaces or deletes no file or directory other than a failure report (EXIT STATUS) and the entries of the cache directory (*lip-userspace*(7), "Cache"), and runs no hook command.
+With *-n* or *--dry-run*, the command carries out every step that changes nothing, and writes as messages what the operation would do to which packages; the page of the command says what. It does not take the workspace lock. When an interrupted operation needs recovery, it writes a message that says so, does not recover it, and plans with the workspace as it is. It creates, replaces or deletes no file or directory other than a failure report (EXIT STATUS) and the entries of the cache directory (*lip-userspace*(7), "Cache"), and runs no hook command.
 
 # OPTIONS
 

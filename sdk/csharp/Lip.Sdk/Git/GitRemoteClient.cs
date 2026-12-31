@@ -880,7 +880,7 @@ internal class GitRemoteClient(
     throw exception;
   }
 
-  // A <N>.tmp file in the cache directory (protocol/lip-userspace.7.scd, "Cache"), since lip keeps
+  // A <N>.tmp file in the cache directory (sdk/INTERNALS.md, "Cache"), since lip keeps
   // nothing in the system temp directory.
   private FileStream CreateTempFile() {
     string cacheDir = (_environment ?? Host.HostEnvironment.Current).CacheDir;

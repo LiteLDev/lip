@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// op is JournalOp; its names are the "op" of the records (protocol/journal.5.scd).
+// op is JournalOp; its names are the "op" of the records (sdk/INTERNALS.md).
 type op int
 
 const (

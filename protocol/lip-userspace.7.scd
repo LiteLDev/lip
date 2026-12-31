@@ -37,27 +37,11 @@ Besides these directories and the daemon directory (*lip-daemon*(1)), *lip* writ
 
 ## Cache
 
-Every process using the cache directory, *lip* or not, follows this section; other processes may read and write it.
+The cache holds what *lip* and the SDKs downloaded, so that they need not download it again. It is shared by every process of *lip* and the SDKs that is given the same directory, at the same time. Its entries are not defined here; another process must not read meaning into them, or change them.
 
-Entries:
-
-[[ *Entry*
-:[ *Content*
-|  *http-<H>*
-:  A regular file: the body of a successful response to an HTTPS GET of URL U, following redirects. *<H>* is the lowercase hexadecimal SHA-256 of U in UTF-8; U is the URL as a source, a package file, the schema reference of a configuration file (*lip-tui*(1), "Schemas") or the catalogue (*lip-catalog*(7), "Files") writes it, without its fragment, whatever proxy was used.
-|  *http-<H>.meta*
-:  A regular file: a JSON <https://www.rfc-editor.org/info/rfc8259> object that says when and how the *http-<H>* entry of the same *<H>* was received, for a reader that revalidates it: *fetched*, a string, the RFC 3339 <https://www.rfc-editor.org/info/rfc3339> time at which the body was last received or found unchanged; *sha256*, a string, the lowercase hexadecimal SHA-256 of the body it describes; and, when the response had them, *etag* and *last\_modified*, strings, the values of its headers *ETag* and *Last-Modified*. A reader uses it only when *sha256* is that of the *http-<H>* entry. A writer writes it after the *http-<H>* entry.
-|  *<N>.tmp*
-:  A file being written; *<N>* is any name.
-|  *self-update*
-:  A directory that only *lip self-update* (*lip-self-update*(1)) writes to, and only while it runs; this section does not apply to its content.
-
-Any other entry is not defined here; a process must not read meaning into it.
-
-- Writing: A process creates an entry only by writing it atomically, through a *.tmp* file under a name no other process uses. It must not modify an entry in place; if the entry exists, the rename either fails or replaces it with a file of the same meaning.
-- Reading: An existing entry is complete. A reader that knows what an *http-<H>* entry's content must be must check it, and may delete it on mismatch.
-- Repairing: When *lip* needs the ZIP archive of a URL, and the *http-<H>* entry of that URL exists and is not a ZIP archive, *lip* deletes the entry and downloads the URL again, once.
-- Deleting: An *http-<H>* or *http-<H>.meta* entry may be deleted at any time; a *.tmp* file, when no process is writing it; *self-update*, when no *lip self-update* runs. *lip cache clean* (*lip-cache*(1)) is exempt: it may delete the whole cache directory, and a process writing to the cache then may fail.
+- A process never uses an entry that is incomplete, or whose content is not what it must be: it downloads it again. When *lip* needs the ZIP archive of a URL, and the entry of that URL is not a ZIP archive, *lip* downloads the URL again, once.
+- An entry is the response for the URL as a source, a package file, the schema reference of a configuration file (*lip-tui*(1), "Schemas") or the catalogue (*lip-catalog*(7), "Files") writes it, whatever proxy was used.
+- Deleting the cache directory loses nothing. An operation that uses the cache at that time may fail.
 
 ## Data directory
 

@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 
 /**
  * The state file {@code .lip/state.json} of a workspace (protocol/state.json.5.scd), and the names of the other files of
- * {@code .lip} (protocol/lip-workspace.7.scd, protocol/journal.5.scd). Immutable.
+ * {@code .lip} (protocol/lip-workspace.7.scd, sdk/INTERNALS.md). Immutable.
  * <p>
  * Writing the file back writes the members of the file and of its packages that protocol/state.json.5.scd does not
  * describe, after the described ones, as they were read.
@@ -43,7 +43,7 @@ public final class StateFile {
     /** The file that a running server of the workspace holds locked (protocol/lip-workspace.7.scd). */
     static final String SERVER_LOCK_FILE_NAME = "server.lock";
 
-    /** The journal of an operation (protocol/journal.5.scd). */
+    /** The journal of an operation (sdk/INTERNALS.md). */
     static final String JOURNAL_FILE_NAME = "journal";
 
     /** The directory of the saved copies of overridden files, by their SHA-256. */

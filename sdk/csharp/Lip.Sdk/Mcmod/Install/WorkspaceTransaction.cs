@@ -18,7 +18,7 @@ namespace Lip.Sdk.Mcmod.Install;
 ///   also get the hidden attribute.
 /// - A directory that empties is deleted only at commit, since backups are still in it.
 ///
-/// Every change is appended to the journal (&lt;root&gt;/.lip/journal, protocol/journal.5.scd;
+/// Every change is appended to the journal (&lt;root&gt;/.lip/journal, sdk/INTERNALS.md;
 /// one JSON object per line, its paths relative to &lt;root&gt; and '/'-separated)
 /// and flushed to the operating system before it is made, so that a later process can undo the
 /// changes of a process that was killed (Recover). Commit appends a "Commit" line; from then on
@@ -240,7 +240,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
 
   private void Backup(string path) {
     string backup = BackupPath(path);
-    // "hidden" is the Windows hidden attribute (protocol/journal.5.scd); elsewhere .NET
+    // "hidden" is the Windows hidden attribute (sdk/INTERNALS.md); elsewhere .NET
     // reports every name starting with '.' as hidden.
     bool wasHidden = OperatingSystem.IsWindows()
         && _fs.File.GetAttributes(path).HasFlag(FileAttributes.Hidden);
@@ -323,11 +323,11 @@ internal sealed class WorkspaceTransaction : IDisposable {
     return errors;
   }
 
-  /// Undoes the operation (protocol/journal.5.scd, "Recovery"): discardLock throws its result away,
+  /// Undoes the operation (sdk/INTERNALS.md, "Recovery"): discardLock throws its result away,
   /// then every change is undone in reverse order. Best effort; returns what could not be undone,
   /// in which case the journal keeps those changes so that the next operation tries again. Also
   /// undoes a committed transaction whose result could not be made durable: the journal loses its
-  /// "Commit" record first (protocol/lip-workspace.7.scd, "Carrying out an operation"), so that
+  /// "Commit" record first (sdk/INTERNALS.md, "State file and commit"), so that
   /// recovery undoes it too; when it cannot, nothing is undone and the journal is left for the next
   /// operation to complete.
   public IReadOnlyList<Exception> Rollback(Action discardLock) {
@@ -386,7 +386,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
   }
 
   /// Creates the journal with its "Begin" record unless it exists: before the first change or
-  /// hook command of the operation (protocol/lip-workspace.7.scd, "Carrying out an operation" step 6).
+  /// hook command of the operation (sdk/INTERNALS.md, "State file and commit" step 1).
   public void Begin() {
     if (_committed) {
       throw new InvalidOperationException(
@@ -530,7 +530,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     };
   }
 
-  /// A record as a line of the journal, with only the members its op has (protocol/journal.5.scd).
+  /// A record as a line of the journal, with only the members its op has (sdk/INTERNALS.md).
   private static string Serialize(JournalEntry entry) {
     JsonObject record = new() { ["op"] = entry.Op.ToString() };
     if (entry.Op != JournalOp.Commit) {
@@ -548,7 +548,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     return record.ToJsonString();
   }
 
-  /// A line of the journal as a record, or null when it is none (protocol/journal.5.scd): a
+  /// A line of the journal as a record, or null when it is none (sdk/INTERNALS.md): a
   /// JSON object whose op is one of the table, with the members of that op of their types.
   private static JournalEntry? Parse(ReadOnlyMemory<byte> line) {
     try {

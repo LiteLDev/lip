@@ -86,7 +86,7 @@ public class HostServicesTests {
   [InlineData(false, "yes")]
   [InlineData(false, null)]
   public async Task ConfirmHooks_Yes_PreparesTheSystemThere(bool assumeYes, string? answer) {
-    // Arrange (protocol/lip-workspace.7.scd, "Carrying out an operation", step 4): with -y, with
+    // Arrange (protocol/lip-workspace.7.scd, "Carrying out an operation", step 3): with -y, with
     // the answer yes, and when no package needs a confirmation.
     _ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync(answer!);
     Mock<ISystemPreparer> preparer = new();

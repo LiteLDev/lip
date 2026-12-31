@@ -640,7 +640,7 @@ public class ArchiveProviderTests {
   [Fact]
   public async Task Open_CachedUrlTruncated_RedownloadsOnce() {
     // Arrange: an entry that is not a ZIP archive is deleted and downloaded again, once
-    // (protocol/lip-userspace.7.scd, "Cache", "Repairing").
+    // (sdk/INTERNALS.md, "Cache").
     byte[] zip = Zip(("lip.toml", "{}"));
     _downloads[_url] = zip;
     _fileSystem.AddFile(
@@ -927,7 +927,7 @@ public class ArchiveProviderTests {
 
   [Fact]
   public async Task OpenAsset_UrlWithFragment_CachesUnderUrlWithoutFragment() {
-    // Arrange: http-<H> hashes the URL without its fragment (protocol/lip-userspace.7.scd, "Cache").
+    // Arrange: http-<H> hashes the URL without its fragment (sdk/INTERNALS.md, "Cache").
     _downloads[_url] = Zip(("a.txt", "a"));
 
     // Act

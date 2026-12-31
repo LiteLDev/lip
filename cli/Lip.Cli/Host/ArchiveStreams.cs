@@ -60,7 +60,7 @@ internal static class ArchiveStreams {
 }
 
 /// Where content too large to keep in memory goes: &lt;N&gt;.tmp files in the cache directory
-/// (protocol/lip-userspace.7.scd, "Cache"), deleted when closed.
+/// (sdk/INTERNALS.md, "Cache"), deleted when closed.
 internal sealed record SpoolDirectory(IFileSystem FileSystem, string Path) {
   public const int MemoryLimit = 8 << 20;
 

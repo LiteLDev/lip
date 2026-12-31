@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * A package file read and validated, its templates rendered (protocol/lip.toml.5.scd): the data type {@code PackageFile}
- * of protocol/lip-sdk.3.scd, "Module names". Members that the protocol does not describe are kept, and
+ * of protocol/lip-sdk.3.scd, "Spelling". Members that the protocol does not describe are kept, and
  * {@link #serialize} writes them back. Immutable.
  */
 public final class PackageFileDocument {

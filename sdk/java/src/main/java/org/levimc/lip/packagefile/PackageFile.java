@@ -22,7 +22,7 @@ public final class PackageFile {
     /** The state file of a workspace, relative to it (protocol/lip-workspace.7.scd, "The .lip directory"). */
     public static final String STATE_FILE_NAME = ".lip/state.json";
 
-    /** The journal of a workspace, relative to it (protocol/journal.5.scd). */
+    /** The journal of a workspace, relative to it (sdk/INTERNALS.md). */
     public static final String JOURNAL_FILE_NAME = ".lip/journal";
 
     /** The file whose lock is the workspace lock, relative to the workspace. */

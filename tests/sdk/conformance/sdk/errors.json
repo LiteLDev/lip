@@ -50,7 +50,7 @@
     },
     {
       "code": "ERR_PKG_INTERRUPTED",
-      "meaning": "recovering an interrupted operation fails, and .lip/journal is kept (journal(5), \"Recovery\"). A dry run that finds .lip/journal does not fail: it reports it and plans with the workspace as it is (lip(1), \"Dry run\")."
+      "meaning": "recovering an interrupted operation fails (lip-workspace(7), \"Atomicity\", rule 5). A dry run does not recover: it reports the interrupted operation and plans with the workspace as it is (lip(1), \"Dry run\")."
     },
     {
       "code": "ERR_PKG_INVALID_ARGUMENT",
@@ -62,7 +62,7 @@
     },
     {
       "code": "ERR_PKG_INVALID_STATE",
-      "meaning": "the state file, or the journal, cannot be read (state.json(5), journal(5))."
+      "meaning": "the state file, or what .lip records of an interrupted operation, cannot be read (state.json(5))."
     },
     {
       "code": "ERR_TOML_PARSE",

@@ -53,7 +53,7 @@ WHEN given a server or client game build string, the `lip` SDK SHALL derive its 
 - **THEN** both release and patch versions are absent (`null`)
 
 ### Requirement: REQ-WKS-001 Atomic Workspace Operations
-IF a workspace install, update, uninstall, or setup operation fails after mutating workspace files, THEN the `lip` engine SHALL roll back all uncommitted mutations using `.lip/journal` and leave `.lip/state.json` consistent with the workspace on disk.
+IF a workspace install, update, uninstall, or setup operation fails after mutating workspace files, THEN the `lip` engine SHALL roll back all uncommitted mutations and leave `.lip/state.json` consistent with the workspace on disk.
 
 #### Scenario: Rollback on mid-operation failure
 - **GIVEN** an initialized workspace with a valid `.lip/state.json`
@@ -165,17 +165,17 @@ WHEN `Engine.plan` or `Engine.planSetup` runs, the `lip` engine SHALL return the
 - **THEN** `AssetHandler.planInstall` is called
 
 ### Requirement: REQ-WKS-006 Concurrent Preparation Outside the Lock
-WHERE `EngineOptions.concurrent` is enabled, WHEN `Engine.install`, `Engine.update`, or `Engine.setup` runs without `dryRun` and no interrupted operation left `.lip/journal`, the `lip` engine SHALL resolve the requests and download their assets into the cache before taking the workspace lock, without writing to the workspace or calling `Confirmer`, `AssetHandler`, or `GameProvider.install`.
+WHERE `EngineOptions.concurrent` is enabled, WHEN `Engine.install`, `Engine.update`, or `Engine.setup` runs without `dryRun` and no interrupted operation needs recovery, the `lip` engine SHALL resolve the requests and download their assets into the cache before taking the workspace lock, without writing to the workspace or calling `Confirmer`, `AssetHandler`, or `GameProvider.install`.
 
 #### Scenario: Overlapping downloads on one workspace
 - **GIVEN** two engines with `concurrent` enabled on the same workspace
 - **WHEN** each installs a different package at the same time
 - **THEN** both asset downloads are in progress at once and both packages end up installed
 
-#### Scenario: Preparation skipped while a journal exists
-- **GIVEN** an engine with `concurrent` enabled and a workspace holding `.lip/journal` of an interrupted operation
+#### Scenario: Preparation skipped while an interrupted operation needs recovery
+- **GIVEN** an engine with `concurrent` enabled and a workspace that an interrupted operation left unrecovered
 - **WHEN** an install runs
-- **THEN** the engine downloads nothing before it holds the workspace lock and has recovered the journal
+- **THEN** the engine downloads nothing before it holds the workspace lock and has recovered that operation
 
 ### Requirement: REQ-WKS-007 Concurrent Operations Queue for the Lock
 WHERE `EngineOptions.concurrent` is enabled, WHEN another operation holds the workspace lock, the `lip` engine SHALL wait for the lock in arrival order within the process until it is free or the call is cancelled, and then carry out the whole operation on the state read under the lock, discarding errors seen before the lock was taken.
@@ -251,7 +251,7 @@ The `lip` SDK SHALL guarantee that for every valid deep link tuple `(modulePath,
 - **Category:** `integrity`
 - **Verification:** `contract`
 
-The `lip` engine SHALL write `.lip/state.json` atomically via a `.tmp` sibling rename so no reader ever observes a partially written state file.
+The `lip` engine SHALL replace `.lip/state.json` as a whole, so that no reader ever observes a partially written state file.
 
 ### Invariant: INV-SDK-001 Deterministic Conformance Across SDKs
 - **Category:** `determinism`
