@@ -14,8 +14,10 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# As a called workflow, github.workflow is the caller's: without a prefix of its own, the group would be
+# that of release.yml, which GitHub cancels as a deadlock.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: full-check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
