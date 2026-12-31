@@ -256,6 +256,8 @@ func (e *Engine) targetGame(ctx context.Context, ws *workspace, g *gameRequest) 
 func (ws *workspace) setGame(build string) {
 	ws.env.GameVersion = build
 	ws.resolver.env.GameVersion = build
+	ws.installed.checkGame = true
+	ws.resolver.checkGame = true
 }
 
 func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entries []*pkgmodel.Entry) (*gameChange, error) {
@@ -340,7 +342,7 @@ func (e *Engine) plannedEntries(ws *workspace, cs changeSet) []*pkgmodel.Entry {
 	}
 	for i := range ws.lock.Packages {
 		if !removed[i] {
-			if entry, err := lockedEntry(&ws.lock.Packages[i], ws.env); err == nil {
+			if entry, err := ws.entry(&ws.lock.Packages[i]); err == nil {
 				entries = append(entries, entry)
 			}
 		}

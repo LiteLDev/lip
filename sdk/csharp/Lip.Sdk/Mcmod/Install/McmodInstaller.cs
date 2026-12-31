@@ -84,20 +84,7 @@ internal partial class McmodInstaller(
     RunTrace.Write("install", $"Planning to install {label} from {candidate.Source}"
         + $" into {root} ({candidate.Assets.Count} assets)");
 
-    // Fail early with ERR_PKG_UNSUPPORTED_ASSET before downloading or writing anything if any
-    // non-built-in asset type is not handled by the host's IAssetHandler.
-    for (int i = 0; i < entry.Assets.Count; i++) {
-      EntryAsset asset = entry.Assets[i];
-      if (!asset.IsBuiltIn) {
-        string assetType = asset.Type.ToToml();
-        if (_assetHandler is null || !_assetHandler.Handles(assetType)) {
-          throw new LipException(
-              ErrorCodes.PkgUnsupportedAsset,
-              $"Cannot install {label}: asset {i} has type \"{assetType}\", which is not handled"
-              + " by the host's AssetHandler.");
-        }
-      }
-    }
+    CheckAssetTypes(package);
 
     // Every asset is obtained before anything is written or run.
     List<(string Mount, ISource Source)> mounts = [];
@@ -172,6 +159,48 @@ internal partial class McmodInstaller(
     };
   }
 
+  /// Fails early with ERR_PKG_UNSUPPORTED_ASSET before downloading or writing anything if any
+  /// non-built-in asset type is not handled by the host's IAssetHandler.
+  private void CheckAssetTypes(Package package) {
+    IReadOnlyList<EntryAsset> assets = package.Entry.Assets;
+    for (int i = 0; i < assets.Count; i++) {
+      if (!assets[i].IsBuiltIn) {
+        string assetType = assets[i].Type.ToToml();
+        if (_assetHandler is null || !_assetHandler.Handles(assetType)) {
+          throw new LipException(
+              ErrorCodes.PkgUnsupportedAsset,
+              $"Cannot install {Label(package)}: asset {i} has type \"{assetType}\", which is not"
+              + " handled by the host's AssetHandler.");
+        }
+      }
+    }
+  }
+
+  /// What a plan tells of installing a package (protocol/lip-sdk.3.scd, "Planning"): its hook
+  /// commands, once its asset types are known to be supported. No asset is obtained and no file
+  /// is checked.
+  public PackagePlan PreviewInstall(Candidate candidate, string root, WorkspacePaths paths) {
+    CheckAssetTypes(candidate.Package);
+    Hooks hooks = candidate.Package.Entry.Hooks;
+    return Preview(candidate.Package.Identity, root, paths, hooks,
+        new ScriptStep("pre_install", hooks.PreInstall),
+        new ScriptStep("post_install", hooks.PostInstall));
+  }
+
+  /// What a plan tells of uninstalling a package: its hook commands.
+  public PackagePlan PreviewUninstall(
+      LockedPackage package, string root, LipEnvironment environment, WorkspacePaths paths) {
+    Hooks hooks = LockedEntry(package, environment).Hooks;
+    return Preview(package.Identity, root, paths, hooks,
+        new ScriptStep("pre_uninstall", hooks.PreUninstall),
+        new ScriptStep("post_uninstall", hooks.PostUninstall));
+  }
+
+  private PackagePlan Preview(
+      string name, string root, WorkspacePaths paths, Hooks hooks, params ScriptStep[] steps) =>
+      new(name, _fs.Path.GetFullPath(root), [],
+          [.. steps.Where(s => s.Commands.Count > 0)], paths) { Hooks = hooks };
+
   /// Plans uninstalling the package from the workspace as the view shows it, and adds the
   /// planned deletions to the view. A dry run reports the plan.
   public Task<PackagePlan> PlanUninstall(
@@ -185,7 +214,8 @@ internal partial class McmodInstaller(
     // The paths to delete are planned against the workspace before pre_uninstall runs; a
     // DeleteMatchesStep deletes what matches only after hook commands ran. Each deletion is
     // checked again against the owners when it is carried out (Apply).
-    FileOwners activeOwners = Owners(root, context.Lock.Packages, context.Environment);
+    FileOwners activeOwners = context.Owners
+        ?? Owners(root, context.Lock.Packages, context.Environment);
     bool IsOwnedByAnother(string path) =>
         activeOwners.OwnerOf(path) is string owner
         && !PackageNames.AreEqual(owner, package.Identity);
@@ -266,6 +296,11 @@ internal partial class McmodInstaller(
 
     foreach ((string file, FileOverride overrode) in restores) {
       string full = ToFullPath(root, file);
+      if (!view.FileExists(full) && _fs.File.Exists(_fs.Path.Join(
+          root, LockStore.LipDirectory, LockStore.OverridesDirectory, overrode.Backup))) {
+        view.AddFile(full);
+      }
+
       steps.Add(new RestoreFileStep(file, full, overrode.Owner, overrode.Backup, overrode.Executable));
     }
 
@@ -277,18 +312,27 @@ internal partial class McmodInstaller(
 
     // Directory patterns delete whole directories, except what other packages own. Deepest
     // first, so that a matched directory containing matched directories empties bottom-up.
+    HashSet<string> scheduled = new(paths.Comparer);
     foreach (string directory in directories.OrderByDescending(d => d.Count(c => c == '/'))) {
       string full = ToFullPath(root, directory);
       if (view.DirectoryExists(full) && view.IsEmpty(full)) {
         view.DeleteDirectory(full);
+        scheduled.Add(full);
         steps.Add(new DeleteDirectoryStep(full));
       }
     }
 
-    // 4. Directories that became empty because of the deletions above.
-    foreach (string path in files.Concat(directories)) {
-      for (string? dir = _fs.Path.GetDirectoryName(ToFullPath(root, path));
-          dir is not null && IsInside(root, dir);
+    // 4. Directories that became empty because of the deletions above. Deepest first, so that
+    // each directory is checked once, after everything below it.
+    HashSet<string> checkedDirectories = new(paths.Comparer);
+    IEnumerable<string> parents = files.Concat(directories)
+        .Select(path => _fs.Path.GetDirectoryName(ToFullPath(root, path)))
+        .OfType<string>()
+        .Distinct(paths.Comparer)
+        .OrderByDescending(dir => dir.Count(c => c == _fs.Path.DirectorySeparatorChar));
+    foreach (string parent in parents) {
+      for (string? dir = parent;
+          dir is not null && IsInside(root, dir) && checkedDirectories.Add(dir);
           dir = _fs.Path.GetDirectoryName(dir)) {
         string relative = _fs.Path.GetRelativePath(root, dir)
             .Replace(_fs.Path.DirectorySeparatorChar, '/');
@@ -298,7 +342,27 @@ internal partial class McmodInstaller(
         }
 
         view.DeleteDirectory(dir);
+        scheduled.Add(dir);
         steps.Add(new DeleteDirectoryStep(dir));
+      }
+    }
+
+    // Matched directories that are not empty yet, and their ancestors, are deleted at commit if
+    // a later step of the operation empties them.
+    HashSet<string> later = new(paths.Comparer);
+    foreach (string directory in directories) {
+      for (string? dir = ToFullPath(root, directory);
+          dir is not null && IsInside(root, dir) && later.Add(dir);
+          dir = _fs.Path.GetDirectoryName(dir)) {
+        string relative = _fs.Path.GetRelativePath(root, dir)
+            .Replace(_fs.Path.DirectorySeparatorChar, '/');
+        if (paths.IsProtectedDirectory(relative)) {
+          break;
+        }
+
+        if (!scheduled.Contains(dir) && _fs.Directory.Exists(dir)) {
+          steps.Add(new DeleteDirectoryStep(dir));
+        }
       }
     }
 
@@ -349,6 +413,10 @@ internal partial class McmodInstaller(
           }
 
           await RunScripts(plan.Name, script.Stage, script.Commands, plan.Root);
+          if (script.Commands.Count > 0) {
+            transaction.HookRuns();
+          }
+
           break;
         case WriteStep write: {
             // The write rules see the target by its long names as the workspace is now: a
@@ -496,7 +564,11 @@ internal partial class McmodInstaller(
 
           break;
         case DeleteMatchesStep matches:
-          DeleteMatches(plan, matches, transaction, owners);
+          // Without hook commands, the workspace is as planned.
+          if (transaction.HooksRan) {
+            DeleteMatches(plan, matches, transaction, owners);
+          }
+
           break;
         default:
           throw new ArgumentException(
@@ -606,9 +678,10 @@ internal partial class McmodInstaller(
     foreach (string directory in directories) {
       Schedule(ToFullPath(plan.Root, directory));
     }
+    HashSet<string> walked = new(paths.Comparer);
     foreach (string path in deleted.Concat(directories)) {
       for (string? dir = _fs.Path.GetDirectoryName(ToFullPath(plan.Root, path));
-          dir is not null && IsInside(plan.Root, dir);
+          dir is not null && IsInside(plan.Root, dir) && walked.Add(dir);
           dir = _fs.Path.GetDirectoryName(dir)) {
         string relative = _fs.Path.GetRelativePath(plan.Root, dir)
             .Replace(_fs.Path.DirectorySeparatorChar, '/');
@@ -659,8 +732,9 @@ internal partial class McmodInstaller(
     SpellingCache names = new(_fs);
     FileOwners owners = new(paths);
     foreach (LockedPackage package in packages) {
+      string identity = package.Identity;
       foreach (string file in package.Files.Select(NormalizeRelative)) {
-        owners.Add(LongName(full, file, paths, names) ?? file, package.Identity);
+        owners.Add(LongName(full, file, paths, names) ?? file, identity);
       }
     }
 
@@ -672,7 +746,7 @@ internal partial class McmodInstaller(
   public static PackageEntry LockedEntry(LockedPackage package, LipEnvironment environment) {
     PackageFileDocument manifest;
     try {
-      manifest = PackageFileParser.Parse(package.Manifest);
+      manifest = RecordedManifests.Parse(package.Manifest);
     }
     catch (PackageFormatException ex) {
       throw new McmodInstallException(
@@ -890,19 +964,15 @@ internal partial class McmodInstaller(
       }
     }
 
-    Dictionary<string, string> owners = new(paths.Comparer);
-    foreach (LockedPackage locked in context.Lock.Packages
-        .Where(p => !PackageNames.AreEqual(p.Identity, package.Identity))) {
-      foreach (string file in locked.Files.Select(NormalizeRelative)) {
-        owners[LongName(root, file, paths, names) ?? file] = locked.Identity;
-      }
-    }
+    FileOwners owners = context.Owners
+        ?? Owners(root, context.Lock.Packages, context.Environment);
+    string? OwnerOf(string target) => owners.OtherOwnerOf(target, package.Identity);
 
     IReadOnlySet<string> overridable = context.OverridableOwners ?? new HashSet<string>();
     List<string> conflicts = [.. order
-        .Where(t => targets[t].Owned && owners.TryGetValue(t, out string? owner)
+        .Where(t => targets[t].Owned && OwnerOf(t) is string owner
             && !overridable.Contains(PackageNames.Fold(owner)))
-        .Select(t => $"{t} (owned by {owners[t]})")];
+        .Select(t => $"{t} (owned by {OwnerOf(t)})")];
     if (conflicts.Count > 0) {
       RunTrace.Write("install", $"{label}: conflicts with installed packages: "
           + string.Join(", ", conflicts));
@@ -940,7 +1010,7 @@ internal partial class McmodInstaller(
         }
       }
 
-      bool isOverride = owned && owners.ContainsKey(normalized);
+      bool isOverride = owned && OwnerOf(normalized) is not null;
       bool keep = (skipIfExists && view.FileExists(full))
           || (!isOverride && MatchesAny(entry.PreserveFiles, target, paths) && view.FileExists(full));
       plan.Add(new InternalPlannedWrite(
@@ -1443,8 +1513,11 @@ internal partial class McmodInstaller(
   }
 
   /// A recorded path, "a/./b" being "a/b" as when it was recorded.
-  private static string NormalizeRelative(string path) =>
-      string.Join('/', path.Replace('\\', '/').Split('/').Where(s => s != "."));
+  internal static string NormalizeRelative(string path) =>
+      path.Contains('\\') || path.Contains("./", StringComparison.Ordinal)
+          || path.EndsWith('.')
+          ? string.Join('/', path.Replace('\\', '/').Split('/').Where(s => s != "."))
+          : path;
 
   /// A non-empty '/'-separated relative path as lip.schema.toml #/definitions/path allows it:
   /// without empty or ".." segments, backslashes, or a leading ASCII letter and ':'.

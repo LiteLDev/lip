@@ -51,7 +51,7 @@ A package read from a *tooth.json* keeps its build for the client in its variant
 . A dependency on *X#client*, or *X#client\_<y>*, of a package read from a *tooth.json*, installed or a candidate, names, among the releases of X read from a package file, the candidates of *X*, or *X#<y>*, for the same range; among the releases read from a *tooth.json*, the candidates of the role variant itself. A candidate so named has the identity, and the source, *X*, or *X#<y>*. A dependency written in a package file, and a request, are read as they are written.
 . A package of a role variant of X read from a *tooth.json*, and a package of X, or *X#<y>*, read from a package file, are two builds of one package: an operation installs no state that has both, unless both were installed before it.
 . When the candidate of a request is a package of X, or *X#<y>*, read from a package file, and the role variant of it is installed, read from a *tooth.json*, or when the candidate is a package of a role variant read from a *tooth.json*, and X, or *X#<y>*, is installed, read from a package file, the operation replaces the installed package: it is no longer explicitly installed, and it is uninstalled unless another package needs it. A role variant of X read from a package file is never replaced so.
-. Which file an installed package was read from is told by the member *x-levilauncher-read-from* of its *manifest* (*state.json*(5), "The origin of a package file"). Without it, a *manifest* that has another top-level key than *format*, *id*, *version*, *info* and *variants*, or a variant without exactly one entry, or an entry of another side or platform than those of the environment, or an asset of type *"mcmod"*, was read from a package file; otherwise LeviLauncher reads the archive of the package, at the commit that the state file records, or from its source, when one of rules 1 to 3 needs to know it. A package whose archive cannot be read is read as it is written: none of rules 1 to 3 applies to it.
+. Which file an installed package was read from is told by the member *x-levilauncher-read-from* of its *manifest* (*state.json*(5), "The origin of a package file"). Without it, a *manifest* that has another top-level key than *format*, *id*, *version*, *info* and *variants*, or a variant without exactly one entry, or an entry of another side or platform than those of the environment, or an asset of type *"mcmod"*, was read from a package file; otherwise LeviLauncher reads the archive of the package, at the commit that the state file records, or from its source, only when what one of rules 1 to 3 decides depends on it. It reads no archive of a content package ("Content packages"), which is read from a package file, nor, in an uninstall, that of a package that the uninstall removes or whose dependency (k, R) only one installed package can satisfy whichever file it was read from. A package whose archive cannot be read is read as it is written: none of rules 1 to 3 applies to it.
 
 ## Running programs
 
@@ -108,6 +108,16 @@ The set S of packages installed in a workspace, given the requests that made its
 
 An operation that cannot end in such an S is a failure. When several such S exist, packages earlier in the sequences of candidates should be preferred.
 
+*Installed packages*
+
+When the environment of an operation equals that of the state file, an installed package P, rebuilt from the state file, *satisfies locally*:
+
+- a dependency (k, R), when the source of P is a remote repository source (a source that a *SourceProvider* handles included) of the location and the variant of k, with or without a ref, or a role variant that k names ("Role variants"), and the version of P satisfies R;
+- a request (s, range) of an installation, when P is a dependency package, s is the source of P with the ref *@<version>* equal to the version of P, and the source of P has no ref or that same ref;
+- a request (s, range) of an update, when s is the source of P and is either a file below *.lip/local* that exists or a remote repository with the ref *rev:<commit>* equal to the commit of P.
+
+Wherever P satisfies a dependency or a request locally, it is its candidate, and the operation reads neither its source nor its archive to decide so. An operation that keeps P and then has to install it again ("Installing and uninstalling") reads its archive then. When an operation chooses a game (a setup or a game request), P satisfies a dependency locally only when that game satisfies the game dependencies of P. When no installed package satisfies a dependency locally, or keeping P leads to no valid S, the operation resolves the dependency from its source. *tests/sdk/conformance/engine/uninstall.json* holds cases of this section.
+
 ## The game
 
 The game of a workspace is that of *lip-package*(7), "The game": the host provides it, and it is not a package. A request whose source is a remote repository whose location is *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* (*lip-package*(7), "Dependency kinds") is a *game request*: it requests the game, not a package. Its build hint is the variant of the source; a game request whose variant a game dependency may not have (*lip-package*(7), "Dependency kinds") fails the operation before anything changes. Its range is the version of its ref (*@<version>*), a range that the game versions of that version alone satisfy, or the range of the request without a ref.
@@ -116,7 +126,7 @@ An operation *keeps the game* when the game of the workspace satisfies every gam
 
 Only an operation that installs or updates packages changes the game, by installing the new game or upgrading the game to it, and only when the host agrees: the operation asks the confirmer of its host (*lip-sdk*(3), "Host interfaces", *Confirmer.confirmGame*) with the game of the workspace, or none, and the new game. When no build satisfies them all, or the host does not agree, the operation fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED* (*lip-sdk*(3), "Errors") before anything changes. *lip* agrees only in a setup (*lip-setup*(1), "Setting up"), that of *lip setup* or the one that *lip install* or *lip update* carries out for a pack (*lip-install*(1), "Setting up"; *lip-update*(1), "Updating a pack"): there its answer is the question of the license of the game (*lip-setup*(1), "The license"), and it agrees when the user accepts the license, or, in the setup that *lip update* carries out (*lip-update*(1), "Updating a pack"), without asking. When a launcher agrees is not defined here.
 
-No operation uninstalls the game. Uninstalling packages, all of them included, leaves the game, its files and its record in the state file in place.
+No operation uninstalls the game. Uninstalling packages, all of them included, leaves the game, its files and its record in the state file in place. An uninstall (*lip-uninstall*(1)) neither reads the builds list nor changes the game, and does not fail because the game does not satisfy a game dependency of a package that it keeps.
 
 The game is not part of the transaction of the operation ("Atomicity"):
 
@@ -171,7 +181,7 @@ A file of an *"mcworld"* asset is not owned by P ("Bedrock content").
 
 Each directory that steps 2 and 3 left empty, except those in *EngineOptions.protectedDirs* (such as *mods* for LeviMC hosts), is deleted when the operation completes, if it is empty then (*journal*(5), "Recovery").
 
-*Updating* a package uninstalls the old package, then installs the new one. When an operation replaces a package O that another kept package P overrides, P is also uninstalled before O and installed again after O, so that P overrides the files of the new O.
+*Updating* a package uninstalls the old package, then installs the new one. When an operation replaces a package O that another kept package P overrides, P is also uninstalled before O and installed again after O, so that P overrides the files of the new O. When an operation uninstalls O without replacing it, P stays installed as it is and owns those files, and the state file no longer records that override; except that when O itself overrode such a file of another package Q that stays, P takes over the override of O, with the copy that O saved, so that P overrides that file of Q.
 
 ## Confirming hook commands
 
@@ -237,6 +247,8 @@ Updating an explicitly installed package makes a request of its source again:
 - a local path is read again.
 
 The package is replaced only when the package obtained differs in identity, version or commit.
+
+An uninstall (*lip-uninstall*(1)) without *noDependencies* keeps the remaining explicitly installed packages and every installed package that they need, directly or through other kept packages, by the dependencies that the state file records. Such a dependency (k, R) is satisfied by the installed package whose identity is that of k (or of the role variant that k names), whatever its source, when its version satisfies R. When every dependency so reached is satisfied, the uninstall reads no source and no archive, other than as "Role variants" requires, uninstalls every other package, and writes the records of the kept packages unchanged and in their order, except that a named package that stays is no longer explicitly installed, an override of an uninstalled owner is dropped or taken over, and an origin that had to be read is recorded. Only when a dependency so reached has no such package does the uninstall resolve the kept packages as "Valid states" defines, still matching the other dependencies by identity.
 
 Installing a package again from the state file installs it with the package file the state file records: for a remote repository, from the commit it records; otherwise from the archive its source names now.
 

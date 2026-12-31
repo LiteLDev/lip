@@ -191,10 +191,14 @@ public final class LocalSources {
         }
     }
 
-    /** Zips a directory into deterministic ZIP bytes in memory (used for wrapping adopted content). */
+    /**
+     * Zips a directory into deterministic ZIP bytes in memory (used for wrapping adopted content), with the fastest
+     * compression, as such content is often large.
+     */
     public static byte[] zipDirectoryToBytes(File directory) throws IOException {
         java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(baos)) {
+            zip.setLevel(java.util.zip.Deflater.BEST_SPEED);
             zipTree(fileNode(directory), zip, "", 0);
             zip.finish();
         }

@@ -302,4 +302,205 @@ public class OverridesTest {
         assertFalse(overridesDir().exists());
         assertTrue(engine.state().packages().isEmpty());
     }
+
+    @Test
+    public void removingTheOwnerKeepsTheOverriderAndDropsTheOverride() throws Exception {
+        // INV-WKS-002, REQ-WKS-003
+        pub(LIB, "1.0.0", self("cfg.ini", "cfg.ini"), "cfg.ini", "lib-default");
+        pub(APP, "1.0.0", deps(LIB, "1.0.0") + self("cfg.ini", "cfg.ini"), "cfg.ini", "app-override");
+        install(LIB);
+        install(APP);
+        server.requests.clear();
+
+        Engine.Plan plan = engine.reporter(listener).uninstallWithPlan(Collections.singletonList(LIB),
+                new OperationOptions(false, false, true), new Cancel());
+        assertTrue(plan.install().isEmpty());
+        assertEquals(Collections.emptyList(), server.requests);
+        assertEquals("app-override", read("cfg.ini"));
+        assertNull(locked(APP).get("overrides"));
+        assertTrue(locked(APP).getAsJsonArray("files").toString().contains("cfg.ini"));
+        assertFalse(overridesDir().exists());
+
+        uninstall(APP);
+        assertFalse(new File(ws, "cfg.ini").exists());
+    }
+
+    @Test
+    public void aLocallyReusedOverriderIsInstalledAgainFromItsArchive() throws Exception {
+        // REQ-WKS-002
+        pub(LIB, "1.0.0", self("cfg.ini", "cfg.ini"), "cfg.ini", "lib-v1");
+        pub(LIB, "1.1.0", self("cfg.ini", "cfg.ini"), "cfg.ini", "lib-v2");
+        pub(MID, "1.0.0", deps(LIB, "^1.0.0") + self("cfg.ini", "cfg.ini"), "cfg.ini", "mid");
+        pub(TOP, "1.0.0", deps(MID, "*"));
+        pub(APP, "1.0.0", deps(LIB, "^1.1.0"));
+        install(LIB + "@1.0.0");
+        install(TOP);
+        uninstall(LIB);
+        assertEquals("mid", read("cfg.ini"));
+
+        install(APP);
+        assertEquals("1.1.0", locked(LIB).getAsJsonObject("manifest").get("version").getAsString());
+        assertEquals("mid", read("cfg.ini"));
+        assertEquals(sha256("lib-v2"), locked(MID).getAsJsonArray("overrides").get(0).getAsJsonObject().get("backup").getAsString());
+    }
+
+    @Test
+    public void aDependencyFromABranchMayBeOverridden() throws Exception {
+        // REQ-WKS-002
+        pub(BASE, "1.0.0", self("cfg.ini", "cfg.ini"), "cfg.ini", "base");
+        pub(MID, "1.0.0", deps(BASE, "*"));
+        pub(TOP, "1.0.0", deps(MID, "*") + self("cfg.ini", "cfg.ini"), "cfg.ini", "top");
+        install(MID + "@branch:main");
+        install(TOP);
+        assertEquals("top", read("cfg.ini"));
+        assertEquals(BASE, locked(TOP).getAsJsonArray("overrides").get(0).getAsJsonObject().get("owner").getAsString());
+    }
+
+    private void drop(String... s) throws PackageException {
+        engine.reporter(listener).uninstallWithPlan(Arrays.asList(s), new OperationOptions(false, false, true), new Cancel());
+    }
+
+    private JsonObject onlyOverride(String identity) throws Exception {
+        JsonArray overrides = locked(identity).getAsJsonArray("overrides");
+        assertNotNull(identity + " records no override", overrides);
+        assertEquals(1, overrides.size());
+        return overrides.get(0).getAsJsonObject();
+    }
+
+    private void assertOverride(String identity, String owner, String saved) throws Exception {
+        JsonObject o = onlyOverride(identity);
+        assertEquals("cfg.ini", o.get("path").getAsString());
+        assertEquals(owner, o.get("owner").getAsString());
+        assertEquals(sha256(saved), o.get("backup").getAsString());
+        assertTrue("the saved copy is kept", new File(overridesDir(), sha256(saved)).isFile());
+    }
+
+    private void layer(String repo, String below, String content) throws Exception {
+        pub(repo, "1.0.0", (below == null ? "" : deps(below, "*")) + self("cfg.ini", "cfg.ini"), "cfg.ini", content);
+        install(repo);
+    }
+
+    private void threeLayers() throws Exception {
+        layer(BASE, null, "base");
+        layer(MID, BASE, "mid");
+        layer(TOP, MID, "top");
+    }
+
+    @Test
+    public void anOverriderTakesOverTheOverrideOfItsRemovedOwner() throws Exception {
+        // INV-WKS-002, REQ-WKS-003
+        threeLayers();
+        JsonObject saved = onlyOverride(MID);
+
+        drop(MID);
+        assertEquals("top", read("cfg.ini"));
+        assertEquals(saved, onlyOverride(TOP));
+        assertEquals(Collections.singletonList(sha256("base")), Arrays.asList(overridesDir().list()));
+
+        drop(TOP);
+        assertEquals("base", read("cfg.ini"));
+        assertFalse(overridesDir().exists());
+    }
+
+    @Test
+    public void anInheritedOverrideKeepsTheExecutableBit() throws Exception {
+        // INV-WKS-002, REQ-WKS-003
+        assumeTrue(File.separatorChar == '/');
+        layer(BASE, null, "base");
+        Files.setPosixFilePermissions(new File(ws, "cfg.ini").toPath(), PosixFilePermissions.fromString("rwxr-xr-x"));
+        layer(MID, BASE, "mid");
+        Files.setPosixFilePermissions(new File(ws, "cfg.ini").toPath(), PosixFilePermissions.fromString("rw-r--r--"));
+        layer(TOP, MID, "top");
+        assertFalse(onlyOverride(TOP).has("executable"));
+
+        drop(MID);
+        assertTrue(onlyOverride(TOP).get("executable").getAsBoolean());
+        drop(TOP);
+        assertEquals("base", read("cfg.ini"));
+        assertTrue(Files.getPosixFilePermissions(new File(ws, "cfg.ini").toPath()).contains(PosixFilePermission.OWNER_EXECUTE));
+    }
+
+    @Test
+    public void anOverrideIsInheritedThroughSeveralRemovedOwners() throws Exception {
+        // INV-WKS-002, REQ-WKS-003
+        layer(BASE, null, "base");
+        layer(LIB, BASE, "lib");
+        layer(MID, LIB, "mid");
+        layer(TOP, MID, "top");
+
+        drop(LIB, MID);
+        assertEquals("top", read("cfg.ini"));
+        assertOverride(TOP, BASE, "base");
+        assertEquals(Collections.singletonList(sha256("base")), Arrays.asList(overridesDir().list()));
+        drop(TOP);
+        assertEquals("base", read("cfg.ini"));
+    }
+
+    @Test
+    public void anOverrideIsDroppedWhenEveryOwnerBelowIsRemoved() throws Exception {
+        // INV-WKS-002, REQ-WKS-003
+        threeLayers();
+        drop(BASE, MID);
+        assertEquals("top", read("cfg.ini"));
+        assertNull(locked(TOP).get("overrides"));
+        assertFalse(overridesDir().exists());
+    }
+
+    @Test
+    public void removingTheOverriderWithItsOwnerRestoresTheFileBelow() throws Exception {
+        // REQ-WKS-003
+        threeLayers();
+        drop(MID, TOP);
+        assertEquals("base", read("cfg.ini"));
+        assertFalse(overridesDir().exists());
+    }
+
+    @Test
+    public void removingTheOverriderWithItsOwnerRestoresTheFileBelowInAnyRecordedOrder() throws Exception {
+        // REQ-WKS-003
+        threeLayers();
+        JsonObject state = JsonParser.parseString(read(StateFile.PATH)).getAsJsonObject();
+        JsonArray packages = state.getAsJsonArray("packages");
+        JsonArray swapped = new JsonArray();
+        swapped.add(packages.get(0));
+        swapped.add(packages.get(2));
+        swapped.add(packages.get(1));
+        state.add("packages", swapped);
+        write(StateFile.PATH, state.toString());
+
+        drop(MID, TOP);
+        assertEquals("base", read("cfg.ini"));
+        assertFalse(overridesDir().exists());
+    }
+
+    @Test
+    public void anInheritedOverrideOfAReplacedOwnerReinstallsTheOverrider() throws Exception {
+        // REQ-WKS-002
+        pub(BASE, "1.0.0", self("cfg.ini", "cfg.ini"), "cfg.ini", "base-v1");
+        pub(BASE, "1.1.0", self("cfg.ini", "cfg.ini"), "cfg.ini", "base-v2");
+        pub(LIB, "1.0.0", deps(BASE, "1.0.0") + self("cfg.ini", "cfg.ini"), "cfg.ini", "mid");
+        pub(APP, "1.0.0", deps(LIB, "*"));
+        pub(APP, "1.1.0", deps(BASE, "^1.1.0"));
+        pub(TOP, "1.0.0", "deps = { \"" + BASE + "\" = \"*\", \"" + LIB + "\" = \"*\" }\n" + self("cfg.ini", "cfg.ini"),
+                "cfg.ini", "top");
+        install(APP);
+        install(TOP);
+        assertOverride(TOP, LIB, "mid");
+        // TOP no longer needs LIB, which only APP holds.
+        JsonObject state = JsonParser.parseString(read(StateFile.PATH)).getAsJsonObject();
+        for (JsonElement e : state.getAsJsonArray("packages")) {
+            JsonObject m = e.getAsJsonObject().getAsJsonObject("manifest");
+            if (!m.get("id").getAsString().equals(TOP)) continue;
+            m.getAsJsonObject("variants").getAsJsonArray("").get(0).getAsJsonObject().getAsJsonObject("deps").remove(LIB);
+        }
+        write(StateFile.PATH, state.toString());
+
+        update(APP);
+        assertEquals("1.1.0", locked(BASE).getAsJsonObject("manifest").get("version").getAsString());
+        assertEquals("top", read("cfg.ini"));
+        assertOverride(TOP, BASE, "base-v2");
+        assertEquals(Collections.singletonList(sha256("base-v2")), Arrays.asList(overridesDir().list()));
+        uninstall(TOP);
+        assertEquals("base-v2", read("cfg.ini"));
+    }
 }

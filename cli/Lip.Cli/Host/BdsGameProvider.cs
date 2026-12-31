@@ -59,13 +59,17 @@ public sealed class BdsGameProvider(
       return Task.FromResult<GameVersion?>(null);
     }
 
-    StateFile? state = PackageFile.ReadState(workspace);
+    return Task.FromResult(GameOf(PackageFile.ReadState(workspace)));
+  }
+
+  /// The game that a state file records.
+  internal static GameVersion? GameOf(StateFile? state) {
     if (state?.Game is not { } record) {
-      return Task.FromResult<GameVersion?>(null);
+      return null;
     }
 
     GameVersion? parsed = Versions.ParseGame(record.Build);
-    return Task.FromResult(parsed is null ? null : parsed with { BuildHint = record.BuildHint });
+    return parsed is null ? null : parsed with { BuildHint = record.BuildHint };
   }
 
   public async Task InstallAsync(
@@ -87,10 +91,7 @@ public sealed class BdsGameProvider(
           + $" {version.Patch ?? version.Release}.");
     }
 
-    string directory = gameBuild == GameBuild.Linux ? "bin-linux" : "bin-win";
-    string archiveUrl =
-        $"https://www.minecraft.net/bedrockdedicatedserver/{directory}/bedrock-server-"
-        + $"{matched.Build.TrimStart('v', 'V')}.zip";
+    string archiveUrl = ServerFileRecord.ArchiveUrl(gameBuild, matched.Build);
 
     if (gameBuild == GameBuild.Windows && _systemPreparer is not null) {
       await _systemPreparer.Prepare(
@@ -111,10 +112,13 @@ public sealed class BdsGameProvider(
     }
 
     using ZipArchive entries = new(new MemoryStream(zip), ZipArchiveMode.Read);
+    List<string> written = [];
     foreach (ZipArchiveEntry entry in entries.Entries) {
-      if (Target(workspace, entry) is not string target) {
+      if (ServerFileRecord.EntryPath(entry.FullName) is not string name) {
         continue;
       }
+
+      string target = _fs.Path.Join(workspace, name);
 
       if (entry.FullName.EndsWith('/')) {
         _fs.Directory.CreateDirectory(target);
@@ -131,6 +135,8 @@ public sealed class BdsGameProvider(
         await source.CopyToAsync(destination, cancellationToken);
       }
 
+      written.Add(name);
+
       if (gameBuild == GameBuild.Linux && entry.FullName == WorkspaceProgram.LinuxServerFileName
           && !OperatingSystem.IsWindows()) {
         _fs.File.SetUnixFileMode(target, _fs.File.GetUnixFileMode(target)
@@ -138,6 +144,7 @@ public sealed class BdsGameProvider(
       }
     }
 
+    await ServerFileRecord.WriteAsync(_fs, workspace, written);
     RunTrace.Write("game", $"Installed the {GameSetup.Name(gameBuild)} server {matched.Build} in {workspace}");
     Report(progress, ProgressStage.Extract, done: true);
     _ = _ui;
@@ -149,16 +156,6 @@ public sealed class BdsGameProvider(
     _ => throw new ArgumentException(
         $"'{buildHint}' is not a build of the server: it is windows or linux.", nameof(buildHint)),
   };
-
-  private string? Target(string workspace, ZipArchiveEntry entry) {
-    string name = entry.FullName.Replace('\\', '/');
-    if (name.Length == 0 || name.StartsWith('/') || name.Contains(':')
-        || name.Split('/').Any(s => s is "." or "..")) {
-      return null;
-    }
-
-    return _fs.Path.Join(workspace, name);
-  }
 
   private static void Report(IReporter progress, ProgressStage stage, bool done) =>
       progress.Progress(new Progress("game", stage, Package: null, ProgressUnit.Bytes, 0, 0, done));

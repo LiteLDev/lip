@@ -109,6 +109,11 @@ final class StateFile {
             return new Pkg(m, variant, explicit, ref, commit, files, assetData, hooksConfirmed, overrides, unknown);
         }
 
+        Pkg withOverrides(JsonArray o) {
+            return new Pkg(manifest, variant, explicit, ref, commit, files, assetData, hooksConfirmed,
+                    o == null || o.size() == 0 ? null : o, unknown);
+        }
+
         Pkg kept(boolean explicit, String ref) {
             return new Pkg(manifest, variant, explicit, ref, commit, files, assetData, hooksConfirmed, overrides, unknown);
         }

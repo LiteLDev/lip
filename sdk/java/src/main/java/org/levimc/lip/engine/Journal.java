@@ -23,9 +23,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -221,8 +223,10 @@ final class Journal implements Closeable {
     }
 
     void deleteDirectoryOnCommit(String path) throws PackageException {
+        if (onCommit.contains(path)) return;
         check(path);
-        if (onCommit.add(path)) append(record("DeleteDirectoryOnCommit", path, null));
+        onCommit.add(path);
+        append(record("DeleteDirectoryOnCommit", path, null));
     }
 
     /**
@@ -280,43 +284,55 @@ final class Journal implements Closeable {
         closeOut();
         deleteQuietly(file(STATE_TMP).toPath());
         List<JsonObject> kept = new ArrayList<>();
+        Set<String> keptAbove = new HashSet<>();
+        // The backups of each path, in the order of the records; those after the current record are dropped.
+        Map<String, List<String>> backups = new HashMap<>();
+        for (JsonObject r : records) {
+            if (op(r).equals("Backup")) backups.computeIfAbsent(path(r, "path"), k -> new ArrayList<>()).add(path(r, "to"));
+        }
         for (int i = records.size() - 1; i >= 0; i--) {
             JsonObject r = records.get(i);
             String op = op(r), p = r.has("path") ? path(r, "path") : null;
             Path at = p == null ? null : file(p).toPath();
             boolean done = true;
+            if (op.equals("Backup")) {
+                List<String> b = backups.get(p);
+                b.remove(b.size() - 1);
+            }
             try {
-                if (op.equals("CreateFile") && Files.exists(at, NOFOLLOW) && !backupLost(i, p)) {
+                if (op.equals("CreateFile") && Files.exists(at, NOFOLLOW) && !backupLost(backups.get(p))) {
                     Files.delete(at);
                 } else if (op.equals("Backup") && Files.exists(file(path(r, "to")).toPath(), NOFOLLOW)) {
                     Files.deleteIfExists(at);
                     Files.move(file(path(r, "to")).toPath(), at, StandardCopyOption.ATOMIC_MOVE);
                 } else if (op.equals("CreateDirectory")) {
-                    for (JsonObject k : kept) done &= !path(k, "path").startsWith(p + "/");
+                    done = !keptAbove.contains(p);
                     if (done && Files.isDirectory(at, NOFOLLOW)) file(p).delete(); // only when empty
                 }
             } catch (IOException | RuntimeException e) {
                 done = false;
             }
-            if (!done) kept.add(0, r);
+            if (!done) {
+                kept.add(r);
+                for (int s = p.indexOf('/'); s >= 0; s = p.indexOf('/', s + 1)) keptAbove.add(p.substring(0, s));
+            }
         }
         if (kept.isEmpty()) {
             file(FILE).delete();
             records.clear();
             return;
         }
-        kept.add(0, record("Begin", "", null));
+        kept.add(record("Begin", "", null));
+        Collections.reverse(kept);
         rewrite(kept);
         throw new PackageException(PackageException.Kind.RECOVERY_FAILED, null,
                 (kept.size() - 1) + " changes of the operation cannot be undone; the journal keeps them");
     }
 
-    private boolean backupLost(int before, String path) {
-        for (int i = 0; i < before; i++) {
-            JsonObject r = records.get(i);
-            if (op(r).equals("Backup") && path(r, "path").equals(path) && !Files.exists(file(path(r, "to")).toPath(), NOFOLLOW)) {
-                return true;
-            }
+    private boolean backupLost(List<String> before) {
+        if (before == null) return false;
+        for (String to : before) {
+            if (!Files.exists(file(to).toPath(), NOFOLLOW)) return true;
         }
         return false;
     }

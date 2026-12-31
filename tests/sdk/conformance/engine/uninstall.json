@@ -1,0 +1,2228 @@
+{
+  "cases": [
+    {
+      "name": "standalone package beside a dependency graph",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "unused dependency is removed",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/app"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "every package removed",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/app"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "shared and transitive dependencies",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/mid",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "c81fa692584aa64ea4dca4819727c16a4c640ed0",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/mid": "*"
+          }
+        },
+        {
+          "id": "example.com/other",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "568f0c2a48807fd22f3d92ebedc60b812edefb58",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/app"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/other",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "diamond removed together",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/mid",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "c81fa692584aa64ea4dca4819727c16a4c640ed0",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/mid": "*"
+          }
+        },
+        {
+          "id": "example.com/other",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "568f0c2a48807fd22f3d92ebedc60b812edefb58",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/app",
+        "example.com/other"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "still needed target is demoted",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/lib"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "cycle is removed",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/x",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "1709e1790c0e458dbe99a5ea1439c00ea4ef63a6",
+          "deps": {
+            "example.com/y": "*"
+          }
+        },
+        {
+          "id": "example.com/y",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "9812f31598430fda8d7746c70fd77d1249fbe07f",
+          "deps": {
+            "example.com/x": "*"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/x"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "cycle beside target is kept",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/x",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "1709e1790c0e458dbe99a5ea1439c00ea4ef63a6",
+          "deps": {
+            "example.com/y": "*"
+          }
+        },
+        {
+          "id": "example.com/y",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "9812f31598430fda8d7746c70fd77d1249fbe07f",
+          "deps": {
+            "example.com/x": "*"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/x",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/y",
+            "version": "1.0.0",
+            "explicit": false
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency installed from @1.0.0",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "ref": "example.com/lib@1.0.0"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency installed from @branch",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "ref": "example.com/lib@branch:main"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency installed from @tag",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "ref": "example.com/lib@tag:stable"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency installed from @rev",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "ref": "example.com/lib@rev:0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency installed from url",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "url"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency installed from local",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "local"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency installed from store",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "store"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "SourceProvider dependency",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "provided"
+        },
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "content package target",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "levimc.internal/mcpack/demo",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "store"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "levimc.internal/mcpack/demo"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "content package dependency",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "levimc.internal/mcpack/base",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "store"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "levimc.internal/mcpack/base": "*"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "levimc.internal/mcpack/base",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "variant, case and marker keys",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "variant": "lua"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/LIB#lua": "*",
+            "@library": "*",
+            "@ignored": "x"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib#lua",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "short key",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "github.com/LiteLDev/Shared",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "e68dd31b4322a53b11cd8bf2437e67cf8101d11f"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "Shared": "*"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "github.com/LiteLDev/Shared",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "recorded order is kept",
+      "requirements": [
+        "REQ-WKS-003",
+        "INV-WKS-002"
+      ],
+      "installed": [
+        {
+          "id": "example.com/zeta",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "0ba5e5f75040e8a37e052c197849b865e7c50f41"
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        },
+        {
+          "id": "example.com/alpha",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "a5f5c28e64049f35b32cc8820e4c151e0b66c19d"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/zeta",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/alpha",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "role variant with one candidate",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "side": "client",
+      "legacyRoleVariants": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "variant": "client"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib#client": "*"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib#client",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dry run uninstall",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "dryRun": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/app"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dependency cannot be uninstalled",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/lib"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "unknown package",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/nope"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "missing dependency falls back to resolution",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "available": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0"
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "queried": [
+          "provided.example/lib"
+        ]
+      }
+    },
+    {
+      "name": "satisfied game dependency",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "installed": [
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "unsatisfied game dependency",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "installed": [
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "minecraft": "^1.20.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "unsatisfied game dependency on client",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "side": "client",
+      "installed": [
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "minecraft": "^1.20.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "game dependency without a game",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "game": null,
+      "installed": [
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "install reuses installed git dependency",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "install reuses dependency from @1.0.0",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "ref": "example.com/lib@1.0.0"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "install reuses dependency from @branch",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "ref": "example.com/lib@branch:main"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "install reuses dependency from @rev",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c",
+          "ref": "example.com/lib@rev:0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "install reuses SourceProvider dependency",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "provided.example/lib": "*"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "provided"
+        },
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true,
+        "notQueried": [
+          "provided.example/lib",
+          "provided.example/app"
+        ]
+      }
+    },
+    {
+      "name": "install of installed version marks dependency",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "provided"
+        },
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/lib@1.0.0"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "install of installed git version marks dependency",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "example.com/lib@1.0.0"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "unsatisfied dependency is resolved",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "available": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.1.0"
+        },
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0"
+        },
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "provided.example/lib": "^1.1.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "provided"
+        },
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.1.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "queried": [
+          "provided.example/lib"
+        ]
+      }
+    },
+    {
+      "name": "update reuses installed dependency",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "available": [
+        {
+          "id": "provided.example/app",
+          "version": "1.1.0",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "example.com/lib": "*"
+          }
+        }
+      ],
+      "operation": "update",
+      "requests": [
+        "provided.example/app"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.1.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "update of rev source",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "installed": [
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "ref": "example.com/app@rev:4126e0f6778d375cc253e4e1a67f2369632f4d5a"
+        }
+      ],
+      "operation": "update",
+      "requests": [],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "update of stored content",
+      "requirements": [
+        "REQ-WKS-002"
+      ],
+      "installed": [
+        {
+          "id": "levimc.internal/mcpack/demo",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "store"
+        }
+      ],
+      "operation": "update",
+      "requests": [],
+      "expect": {
+        "packages": [
+          {
+            "identity": "levimc.internal/mcpack/demo",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "plan downloads no asset",
+      "requirements": [
+        "REQ-WKS-005"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "assets": [
+            "zip",
+            "mcpack"
+          ],
+          "hook": "echo planned-hook"
+        }
+      ],
+      "installed": [],
+      "operation": "plan",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [],
+        "plan": [
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "action": "install"
+          }
+        ],
+        "noAssets": true,
+        "reports": "planned-hook"
+      }
+    },
+    {
+      "name": "planSetup downloads no asset",
+      "requirements": [
+        "REQ-WKS-005"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "assets": [
+            "zip",
+            "mcpack"
+          ],
+          "hook": "echo planned-hook"
+        }
+      ],
+      "installed": [],
+      "operation": "planSetup",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [],
+        "plan": [
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "action": "install"
+          }
+        ],
+        "noAssets": true,
+        "reports": "planned-hook"
+      }
+    },
+    {
+      "name": "update plan downloads no asset",
+      "requirements": [
+        "REQ-WKS-005"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.1.0",
+          "assets": [
+            "zip",
+            "mcpack"
+          ]
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided"
+        }
+      ],
+      "operation": "planUpdate",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "plan": [
+          {
+            "identity": "provided.example/new",
+            "version": "1.1.0",
+            "action": "replace"
+          }
+        ],
+        "noAssets": true
+      }
+    },
+    {
+      "name": "plan rejects unsupported asset",
+      "requirements": [
+        "REQ-WKS-005"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "assets": [
+            "mcworld"
+          ]
+        }
+      ],
+      "installed": [],
+      "operation": "plan",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "error": "ERR_PKG_UNSUPPORTED_ASSET",
+        "noAssets": true
+      }
+    },
+    {
+      "name": "dry run validates assets",
+      "requirements": [
+        "REQ-WKS-005"
+      ],
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "assets": [
+            "zip",
+            "mcpack"
+          ],
+          "hook": "echo planned-hook"
+        }
+      ],
+      "dryRun": true,
+      "installed": [],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [],
+        "assetsUsed": true
+      }
+    },
+    {
+      "name": "fallback keeps dependencies matched by identity",
+      "requirements": [
+        "REQ-WKS-003"
+      ],
+      "available": [
+        {
+          "id": "provided.example/missing",
+          "version": "1.0.0"
+        }
+      ],
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "url"
+        },
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "example.com/lib": "*",
+            "provided.example/missing": "*"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/missing",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "queried": [
+          "provided.example/missing"
+        ],
+        "noNetwork": true,
+        "unordered": true
+      }
+    }
+  ]
+}

@@ -46,9 +46,10 @@ internal partial class McmodService {
   private readonly HashSet<string> _unreadOrigins = new(StringComparer.Ordinal);
 
   /// The origin of each installed package but the game (rule 4): the one its manifest records, or
-  /// tells by its shape; otherwise read from its archive when first needed, and now for a role
-  /// variant and a package that depends on one, whose dependencies are read by it (rule 1).
-  private async Task<Dictionary<string, LazyOrigin>> ReadOrigins(
+  /// tells by its shape; otherwise read from its archive only when a decision of rules 1 to 3
+  /// first needs it. A content package and a package of a SourceProvider are read from a package
+  /// file.
+  private Dictionary<string, LazyOrigin> ReadOrigins(
       LockFile lockFile, LipEnvironment environment) {
     Dictionary<string, LazyOrigin> origins = new(StringComparer.Ordinal);
     foreach (LockedPackage package in lockFile.Packages) {
@@ -57,15 +58,15 @@ internal partial class McmodService {
       }
 
       PackageOrigin known = RoleVariants.Known(package.Manifest, environment);
-      LazyOrigin origin = known != PackageOrigin.Unknown
-          ? LazyOrigin.Of(known)
-          : new LazyOrigin(() => ReadOrigin(package), readsArchive: true);
-      if (known == PackageOrigin.Unknown && (RoleVariants.IsRole(package.Variant)
-          || RoleVariants.DependsOnRole(package.Manifest))) {
-        await origin.Get();
+      if (known == PackageOrigin.Unknown && (InternalPackages.IsContent(package.Id)
+          || (_sourceProvider is not null && Ref.TryParse(package.Ref, out Ref? source, out _)
+              && source.Kind == RefKind.Spec && _sourceProvider.HandlesLocation(source.Target)))) {
+        known = PackageOrigin.PackageFile;
       }
 
-      origins[Fold(package.Identity)] = origin;
+      origins[Fold(package.Identity)] = known != PackageOrigin.Unknown
+          ? LazyOrigin.Of(known)
+          : new LazyOrigin(() => ReadOrigin(package), readsArchive: true);
     }
 
     return origins;
@@ -73,15 +74,10 @@ internal partial class McmodService {
 
   /// The origin of an installed package read from its archive: that of the commit the state file
   /// records, or of its source; Unreadable, with a warning, when it cannot be read or is not the
-  /// package. A package of CurseForge and a content package are defined by lip, as package files.
+  /// package.
   private async Task<PackageOrigin> ReadOrigin(LockedPackage package) {
     try {
       Ref source = ParseRecordedSource(package);
-      if ((source.Kind == RefKind.Spec && _sourceProvider is not null
-          && _sourceProvider.HandlesLocation(source.Target))
-          || InternalPackages.IsContent(package.Id)) {
-        return PackageOrigin.PackageFile;
-      }
 
       if (source.Kind != RefKind.Spec || package.Commit is not null) {
         ArchiveHandle archive = source.Kind == RefKind.Spec
@@ -161,7 +157,7 @@ internal partial class McmodService {
     }
 
     foreach (Candidate candidate in candidates) {
-      if (VirtualGame.Is(candidate.Source) || workspace.Lock.Packages.Any(
+      if (VirtualGame.Is(candidate.Source) || candidate.Installed || workspace.Lock.Packages.Any(
           p => SameIdentity(p.Identity, candidate.Package.Identity))) {
         continue;
       }
@@ -211,7 +207,7 @@ internal partial class McmodService {
   /// "X#client": it would install the "X" of the release, usually its build for the server.
   private static async Task CheckClientBuild(
       Workspace workspace, string argument, Candidate candidate) {
-    if (!workspace.RoleVariants || !candidate.FromToothJson
+    if (!workspace.RoleVariants || !candidate.FromToothJson || candidate.Installed
         || RoleVariants.IsRole(candidate.Package.Variant)) {
       return;
     }

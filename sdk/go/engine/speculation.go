@@ -6,6 +6,7 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
@@ -112,8 +113,14 @@ func (r *resolver) Prefetch(source graph.Ref, rng graph.Constraint) {
 }
 
 func (r *resolver) prefetchSource(source ref.Ref, rng graph.Constraint, stop chan struct{}) {
-	if source.Kind != ref.KindSpec {
+	if source.Kind != ref.KindSpec || isGameID(source.Target) || pkgmodel.IsInternalID(source.Target) {
 		return
+	}
+	// A dependency that an installed package satisfies is not read.
+	if rng != nil && source.GitRef == nil {
+		if v, ok := r.localDeps[ref.Fold(ref.Identity(source.Target, source.Variant))]; ok && rng.Contains(v) {
+			return
+		}
 	}
 	key := source.String() + " "
 	if rng != nil {

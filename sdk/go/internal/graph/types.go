@@ -74,6 +74,10 @@ type Dependency struct {
 type Request struct {
 	Source Ref
 	Range  Constraint
+	// Local, when set, is the installed package that satisfies the request
+	// locally (protocol/lip-workspace.7.scd, "Installed packages"): its only
+	// candidate, which the resolver is not asked for.
+	Local Candidate
 }
 
 // Candidate is what the solver needs of a candidate (a release with its
@@ -93,13 +97,6 @@ type Candidate interface {
 	// Source is the ref it was resolved for.
 	Source() Ref
 	Dependencies() []Dependency
-	// ModName is the mod name of a mod ("" for a package that is not a mod),
-	// obtaining its asset of type mcmod. An error is McmodInstallException (a
-	// missing or invalid mod manifest, an asset that cannot be obtained),
-	// which makes the candidate fail whatever the other members are; only a
-	// context error stops the search. Implementations cache the result, as
-	// Candidate.GetModManifest does.
-	ModName(ctx context.Context) (string, error)
 }
 
 // Diagnostic is ResolveDiagnostic: why a path produced no candidate.

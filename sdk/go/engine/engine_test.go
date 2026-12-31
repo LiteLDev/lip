@@ -913,18 +913,21 @@ func TestOperationsInvalidWorkspaceFileFailWithoutChanges(t *testing.T) {
 	}
 }
 
-func TestUninstallKeptPackagesAtTheirTagsReadsOnlyTags(t *testing.T) {
+// REQ-WKS-003
+func TestUninstallKeptPackagesReadsNothing(t *testing.T) {
 	// lib 1.0.0 is installed, though 1.1.0 is newer; app needs lib.
 	h := newHarness(t)
 	h.addLibAndApp(false, false)
 	h.must(h.install(libID+"@1.0.0", appID))
 	before := len(h.git.treesListed())
+	h.git.mu.Lock()
+	refsBefore := len(h.git.listedRefs)
+	h.git.mu.Unlock()
 
 	h.must(h.uninstall(libID))
 
-	// The tags of lib still point to the installed commit, which names the
-	// archive, so no archive is read again, the newest version of lib
-	// neither.
+	// The state file alone decides what stays: neither tags nor archives
+	// are read.
 	for _, p := range h.lock().Packages {
 		if stringMember(p.Manifest, "id") == libID && p.Explicit {
 			t.Fatal("lib still explicitly installed")
@@ -932,5 +935,10 @@ func TestUninstallKeptPackagesAtTheirTagsReadsOnlyTags(t *testing.T) {
 	}
 	if listed := h.git.treesListed()[before:]; len(listed) != 0 {
 		t.Fatalf("trees listed: %v", listed)
+	}
+	h.git.mu.Lock()
+	defer h.git.mu.Unlock()
+	if listed := h.git.listedRefs[refsBefore:]; len(listed) != 0 {
+		t.Fatalf("refs listed: %v", listed)
 	}
 }

@@ -584,6 +584,14 @@ func TestRecordOrigins(t *testing.T) {
 	h.addPackageMod(newID, "1.1.0", dep(llID+"#client", ">=1.0.0"))
 	h.setCompat(true)
 	h.must(h.update(newID))
+	if h.marker(newID) != "lip.toml" || h.marker(llID+"#client") != nil {
+		// Nothing depended on the origin of the client record.
+		t.Fatalf("markers %v %v", h.marker(newID), h.marker(llID+"#client"))
+	}
+	// A tooth.json mod's dependency does depend on it.
+	h.addToothMod(modID, "1.0.0", dep(llID+"#client", ">=1.0.0"))
+	h.setCompat(true)
+	h.must(h.install(modID))
 	if h.marker(newID) != "lip.toml" || h.marker(llID+"#client") != "tooth.json" {
 		t.Fatalf("markers %v %v", h.marker(newID), h.marker(llID+"#client"))
 	}
@@ -791,15 +799,17 @@ func TestOldRecordsReadLazily(t *testing.T) {
 		t.Fatalf("trees listed: %d then %d", n1-n0, n2-n1)
 	}
 
-	// Offline (the archives and the tags gone), an old record is taken
-	// literally, with a warning: the operation goes as without the layer.
+	// Offline (the archives and the tags gone), an old record whose origin
+	// matters is taken literally, with a warning: the operation goes as
+	// without the layer.
 	var outcomes []string
 	for _, on := range []bool{false, true} {
 		h = compatHarness(t, false)
 		h.addToothLL("1.0.0")
 		h.addToothMod(modID, "1.0.0", dep(llID+"#client", ">=1.0.0"))
 		h.addPackageMod("github.com/compat/other", "1.0.0", "")
-		h.must(h.install(modID, "github.com/compat/other"))
+		h.addPackageLL("2.0.0")
+		h.must(h.install(modID, llID+"@2.0.0", "github.com/compat/other"))
 		h.setCompat(on)
 		h.git.mu.Lock()
 		for k := range h.git.trees {
@@ -1071,4 +1081,35 @@ func TestPinRetryRequestsPlannedLeviLamina(t *testing.T) {
 	h.setCompat(true)
 	h.must(h.install(newID+"@1.0.0", ll))
 	equal(t, h.summary(), []string{llID + "@2.0.0 explicit", modID + "@1.0.0 explicit", newID + "@1.0.0 explicit"})
+}
+
+// REQ-WKS-003: an uninstall reads no origin of a package it removes, nor one
+// that its choice does not depend on; it records one it had to read.
+func TestUninstallReadsOriginsOnlyWhenNeeded(t *testing.T) {
+	const other = "github.com/compat/other"
+	h := compatHarness(t, false)
+	h.addToothLL("1.0.0")
+	h.addToothMod(modID, "1.0.0", dep(llID+"#client", ">=1.0.0"))
+	h.addToothMod(newID, "1.0.0", dep(llID+"#client", ">=1.0.0"))
+	h.addPackageMod(other, "1.0.0", "")
+	h.must(h.install(modID, newID, other))
+	h.setCompat(true)
+	before := len(h.git.treesListed())
+	h.must(h.uninstall(newID))
+	if listed := h.git.treesListed()[before:]; len(listed) != 0 {
+		t.Fatalf("trees listed: %v", listed)
+	}
+	if h.marker(modID) != nil || h.marker(llID+"#client") != nil {
+		t.Fatal("recorded an origin that was not needed")
+	}
+
+	h.addPackageLL("2.0.0")
+	h.setCompat(false)
+	h.must(h.install(llID + "@2.0.0"))
+	h.setCompat(true)
+	h.must(h.uninstall(other))
+	equal(t, h.summary(), []string{llID + "@2.0.0 explicit", modID + "@1.0.0 explicit"})
+	if h.marker(modID) != "tooth.json" {
+		t.Fatalf("marker %v", h.marker(modID))
+	}
 }

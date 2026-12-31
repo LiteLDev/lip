@@ -24,6 +24,9 @@ internal sealed class WorkspaceView {
   // paths equal each other ignoring case each have their own entries.
   private readonly Dictionary<string, List<Entry>> _listings;
 
+  // The entries that directories hold as planned, kept up to date once IsEmpty asked.
+  private readonly Dictionary<string, HashSet<string>> _present;
+
   /// The workspace as it is, its paths compared by the rules given (the host's when null).
   public WorkspaceView(
       IFileSystem fileSystem,
@@ -34,6 +37,7 @@ internal sealed class WorkspaceView {
     _directories = new(_comparer);
     _changed = new(_comparer);
     _listings = new(StringComparer.Ordinal);
+    _present = new(_comparer);
   }
 
   /// An entry of a directory: its absolute path, and whether it is a directory or a link.
@@ -104,7 +108,19 @@ internal sealed class WorkspaceView {
     return [.. entries.Values.OrderBy(e => e.FullName, StringComparer.Ordinal)];
   }
 
-  public bool IsEmpty(string directory) => !Enumerate(directory).Any();
+  public bool IsEmpty(string directory) {
+    directory = Trim(directory);
+    if (!DirectoryExists(directory)) {
+      return true;
+    }
+
+    if (!_present.TryGetValue(directory, out HashSet<string>? present)) {
+      present = new(Enumerate(directory).Select(e => e.FullName), _comparer);
+      _present[directory] = present;
+    }
+
+    return present.Count == 0;
+  }
 
   /// A planned write: the file exists, and so do its ancestors.
   public void AddFile(string path) {
@@ -125,17 +141,25 @@ internal sealed class WorkspaceView {
 
   private void SetFile(string path, bool exists) {
     _files[path] = exists;
-    AddChanged(path);
+    AddChanged(path, exists);
   }
 
   private void SetDirectory(string path, bool exists) {
     _directories[path] = exists;
-    AddChanged(path);
+    AddChanged(path, _files.TryGetValue(path, out bool fileExists) ? fileExists : exists);
   }
 
-  private void AddChanged(string path) {
+  private void AddChanged(string path, bool exists) {
     if (_fs.Path.GetDirectoryName(path) is not string parent) {
       return;
+    }
+
+    if (_present.Count > 0 && _present.TryGetValue(parent, out HashSet<string>? present)) {
+      if (exists) {
+        present.Add(path);
+      } else {
+        present.Remove(path);
+      }
     }
 
     if (!_changed.TryGetValue(parent, out HashSet<string>? children)) {

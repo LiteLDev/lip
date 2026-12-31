@@ -103,7 +103,8 @@ internal sealed record DeleteFileStep(string FullPath) : PlannedStep;
 internal sealed record DeleteDirectoryStep(string FullPath) : PlannedStep;
 
 /// Deletes what uninstallation steps 2–4 match when it runs but the plan did not foresee, such as
-/// files that hook commands created (protocol/lip-workspace.7.scd, "Atomicity" rule 4): the owned
+/// files that hook commands created (protocol/lip-workspace.7.scd, "Atomicity" rule 4), and only
+/// when a hook command of the operation ran before it: the owned
 /// files not matching preserve, and the paths matching purge, except what another package owns
 /// then. Paths are relative.
 internal sealed record DeleteMatchesStep(

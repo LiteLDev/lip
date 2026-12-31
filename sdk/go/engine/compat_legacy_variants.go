@@ -58,15 +58,17 @@ package engine
 // x-levilauncher-read-from of state.json(5), naming the file it was read
 // from (package files ignore unknown keys). A record written without the
 // layer is a lip.toml when its package file is not shaped like
-// compat.Derive's output; otherwise its archive (the recorded commit, or
-// its local source) is read when the answer is needed, which is: for R1
-// (the record depends on a role variant, or is one), for a replacement or
-// checkClientBuild, and for ClashKey (lazily, only when a candidate of the
-// same package id is checked against it). What a read finds is marked in
-// the state file the operation writes. A record whose archive cannot be
-// read is taken literally, as without the layer: no R1, no ClashKey, no
-// replacement, with a warning. Only the installation order of
-// --no-dependencies guesses: an unread record counts as a lip.toml there.
+// compat.Derive's output or it is a content package; otherwise its archive
+// (the recorded commit, or its local source) is read only when a decision
+// depends on the answer: for R1 (when the solver meets a dependency of the
+// record on a role variant, or in an uninstall when two installed packages
+// could satisfy it), for a replacement or checkClientBuild, and for ClashKey
+// (only when a candidate that may be the other build is checked against
+// it). What a read finds is marked in the state file the operation writes.
+// A record whose archive cannot be read is taken literally, as without the
+// layer: no R1, no ClashKey, no replacement, with a warning. Only the
+// installation order of --no-dependencies guesses: an unread record counts
+// as a lip.toml there.
 //
 // It can go once no published tooth.json package needs a client build of a
 // package released with a lip.toml. To remove it from the SDK:
@@ -84,6 +86,7 @@ package engine
 //       (inInstallationOrder(remaining, ws.env), lockedOrderNode(p,
 //       ws.env)); orderNode loses fromTooth and installationOrder the
 //       stripped test; Engine loses onPlan, and execute its call.
+//     - installed.go: delete the lines marked so.
 //     - errors.go: Error loses compatKind.
 //     - resolver.go: candidate loses compat, fromTooth, installed and
 //       origin, walk loses toothDependent and failures (and report its
@@ -93,7 +96,7 @@ package engine
 //       noteMissingRole lines and records pf.Raw.
 //     - doc.go: the sentence on this layer.
 //  3. In package graph: delete Ref.Compat, resolveKey.compat,
-//     clashKeyer, ErrBuildClash, clashKeyOf, isInstalled, clashBlocker and
+//     clashKeyer, clashHinter, ErrBuildClash, clashKeyOf, isInstalled, clashBlocker and
 //     its call in blocker, packageIDOf, noteClashFailure and its call in
 //     recordFailure, reportsClash, search.clashReasons and clashFailures,
 //     and ResolutionError.buildClash and Is.
@@ -114,6 +117,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -224,21 +228,6 @@ func (r *resolver) recordedManifest(d *packageDocument, pf *pkgmodel.Document) a
 	return m
 }
 
-// dependsOnRole reports whether an entry of a package file depends on a
-// role variant.
-func dependsOnRole(pf *pkgmodel.Document) bool {
-	for _, v := range pf.Variants {
-		for _, e := range v.Entries {
-			for _, dep := range e.Deps {
-				if source, err := ref.Parse(dep.Key, false); err == nil && isRoleVariant(source.Variant) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
 // roleFailures counts, for one walk, the reports and those that are a
 // release without an entry of the role variant asked for, by file.
 type roleFailures struct{ reports, packageToml, toothJSON int }
@@ -286,7 +275,7 @@ func (ws *workspace) missingRoleKind(w *walk, source ref.Ref) (error, string) {
 	// An application switches to "X" on the lip.toml sentinel, which replaces
 	// an installed "X#client" only when it was read from a tooth.json.
 	identity := ref.Identity(source.Target, source.Variant)
-	p := installedPackage(ws.lock, identity)
+	p := ws.installedPackage(identity)
 	if kind != errClientVariantNotInPackageToml || p == nil {
 		return kind, ""
 	}
@@ -337,6 +326,36 @@ func (c *candidate) ClashKey() string {
 	return ""
 }
 
+// MayClash reports, without reading an origin, whether c and other may be
+// two builds of one package: one of a role variant, the other of the
+// variant it stands for, and neither known to be of the wrong origin.
+func (c *candidate) MayClash(other graph.Candidate) bool {
+	o, ok := other.(*candidate)
+	if !ok || !c.compat || !o.compat {
+		return false
+	}
+	role, plain := c, o
+	if !isRoleVariant(c.variant) {
+		role, plain = o, c
+	}
+	if !isRoleVariant(role.variant) || isRoleVariant(plain.variant) || roleCanonical(role.variant) != plain.variant {
+		return false
+	}
+	return role.mayBe(originTooth) && plain.mayBe(originPackageToml)
+}
+
+// mayBe reports whether the candidate is, or may be, of the origin.
+func (c *candidate) mayBe(want recordOrigin) bool {
+	o := originPackageToml
+	if c.fromTooth {
+		o = originTooth
+	}
+	if c.origin != nil {
+		o = c.origin.known()
+	}
+	return o == originUnknown || o == want
+}
+
 // Installed reports whether the candidate is an installed package (from
 // the state file).
 func (c *candidate) Installed() bool { return c.installed }
@@ -355,16 +374,39 @@ const (
 	originUnreadable                      // its archive cannot be read: taken literally
 )
 
-// lazyOrigin is a recordOrigin read when first needed.
+// lazyOrigin is a recordOrigin read when first needed, shared by the copies
+// of a candidate.
 type lazyOrigin struct {
 	once sync.Once
 	read func() recordOrigin
+	peek func() recordOrigin
 	v    recordOrigin
+	// toothDeps are the dependencies as R1 reads them, when the origin was
+	// unknown at first and the candidate depends on a role variant.
+	toothDeps []graph.Dependency
+	// marked is the manifest with the origin read, once read.
+	marked any
+}
+
+// recorded is the manifest to record for the candidate.
+func (c *candidate) recorded() any {
+	if c.origin != nil && c.origin.marked != nil {
+		return c.origin.marked
+	}
+	return c.manifest
 }
 
 func (l *lazyOrigin) get() recordOrigin {
 	l.once.Do(func() { l.v = l.read() })
 	return l.v
+}
+
+// known is the origin without reading it.
+func (l *lazyOrigin) known() recordOrigin {
+	if l.peek == nil {
+		return l.v
+	}
+	return l.peek()
 }
 
 // knownOrigin is the origin of a record known without reading its archive:
@@ -385,7 +427,15 @@ func (ws *workspace) knownOrigin(p *pkgmodel.LockedPackage) recordOrigin {
 	if v, ok := r.origins.Load(o); ok {
 		return v.(recordOrigin)
 	}
-	if pf, err := pkgfile.Parse(o); err != nil || !shapedDerived(o, pf, ws.env) {
+	if pkgmodel.IsInternalID(stringMember(o, "id")) {
+		return originPackageToml // content packages are read from a package file
+	}
+	if source, _, ok := ref.TryParse(p.Ref, true); ok && source.Kind == ref.KindFile {
+		if path, err := source.LocalPath(); err == nil && belowLocalStore(ws.root, path) {
+			return originPackageToml
+		}
+	}
+	if pf, err := ws.manifest(o); err != nil || !shapedDerived(o, pf, ws.env) {
 		return originPackageToml
 	}
 	return originUnknown
@@ -408,6 +458,9 @@ func (ws *workspace) readOrigin(p *pkgmodel.LockedPackage) recordOrigin {
 		m := key.Clone()
 		m.Set(markerKey, d.fileName())
 		p.Manifest = m
+		if parsed, ok := ws.installed.documents[key]; ok {
+			ws.installed.documents[m] = parsed
+		}
 	} else if r.warnOnce("origin " + install.LockedIdentity(p)) {
 		r.onWarning(fmt.Sprintf("Cannot tell whether the installed package '%s' version %s was read from a"+
 			" tooth.json: its archive cannot be read. %s takes it as written.",
@@ -417,46 +470,198 @@ func (ws *workspace) readOrigin(p *pkgmodel.LockedPackage) recordOrigin {
 	return origin
 }
 
-// recordFromTooth reports whether a record was read from a tooth.json
-// (readOrigin).
-func (ws *workspace) recordFromTooth(p *pkgmodel.LockedPackage) bool {
-	return ws.resolver.compat && ws.readOrigin(p) == originTooth
-}
-
-// pinnedOrigin is the fromTooth of a record's candidate (needed now for R1
-// when it is a role variant or depends on one, so read now) and its origin
-// for ClashKey (read when first needed).
+// pinnedOrigin is the fromTooth of a record's candidate and its origin,
+// read only when a decision depends on it.
 func (ws *workspace) pinnedOrigin(p *pkgmodel.LockedPackage) (bool, *lazyOrigin) {
 	if !ws.resolver.compat {
 		return false, nil
 	}
-	if o := ws.knownOrigin(p); o != originUnknown || isRoleVariant(p.Variant) || ws.recordDependsOnRole(p) {
-		o = ws.readOrigin(p)
+	if o := ws.knownOrigin(p); o != originUnknown {
 		l := &lazyOrigin{v: o}
 		l.once.Do(func() {})
 		return o == originTooth, l
 	}
-	return false, &lazyOrigin{read: func() recordOrigin { return ws.readOrigin(p) }}
+	l := &lazyOrigin{peek: func() recordOrigin { return ws.knownOrigin(p) }}
+	l.read = func() recordOrigin {
+		o := ws.readOrigin(p)
+		if o != originUnreadable {
+			l.marked = p.Manifest
+		}
+		return o
+	}
+	return false, l
 }
 
-// orderFromTooth is orderNode.fromTooth of a record: read when it depends
-// on a role variant (strippedIdentity), else as known (an unread record
-// counts as a lip.toml).
-func (ws *workspace) orderFromTooth(p *pkgmodel.LockedPackage) bool {
+// lazyDependencies are the dependencies of an installed candidate whose
+// origin was unknown: read as R1 does when it turns out to be a tooth.json.
+// The origin is read when the solver first meets these dependencies.
+func (c *candidate) lazyDependencies() []graph.Dependency {
+	l := c.origin
+	if l.toothDeps == nil {
+		return c.deps
+	}
+	if l.get() == originTooth {
+		return l.toothDeps
+	}
+	return c.deps
+}
+
+// prepareLazyDependencies lets the dependencies of an installed candidate of
+// unknown origin wait for that origin.
+func (ws *workspace) prepareLazyDependencies(c *candidate) {
+	if c.origin == nil || c.origin.peek == nil {
+		return
+	}
+	for _, d := range c.deps {
+		if isRoleVariant(d.Source.Variant) {
+			c.origin.toothDeps = ws.resolver.dependencies(c.entry, true)
+			return
+		}
+	}
+}
+
+// localRoleDependency is localDependency for a dependency R1 applies to.
+func (ws *workspace) localRoleDependency(source graph.Ref, fits func(string) *candidate) *candidate {
+	inSolve := func(variant string) *candidate {
+		c := fits(variant)
+		if c == nil {
+			return nil
+		}
+		if _, ok := ws.installed.inSolve[ref.Fold(c.Identity())]; !ok {
+			return nil
+		}
+		return c
+	}
+	literal := inSolve(source.Variant)
+	stripped := inSolve(roleCanonical(source.Variant))
+	if literal != nil && literal.mayBe(originTooth) && literal.origin != nil && literal.origin.get() == originTooth {
+		return literal
+	}
+	if stripped != nil && stripped.mayBe(originPackageToml) && stripped.origin != nil &&
+		stripped.origin.get() == originPackageToml {
+		return stripped
+	}
+	return nil
+}
+
+// roleSatisfier is the index of the installed package that satisfies a
+// recorded dependency on a role variant in an uninstall, or -1; literal is
+// that of the role variant itself. Origins are read only when the choice
+// depends on them.
+func (ws *workspace) roleSatisfier(p *pkgmodel.LockedPackage, d recordedDep, literal int) int {
+	stripped := ws.satisfier(ref.Identity(d.source.Target, roleCanonical(d.source.Variant)), d.rng)
+	if literal < 0 && stripped < 0 {
+		return -1
+	}
+	owner := ws.knownOrigin(p)
+	if owner == originPackageToml || owner == originUnreadable {
+		return literal
+	}
+	may := func(i int, want recordOrigin) bool {
+		if i < 0 {
+			return false
+		}
+		o := ws.knownOrigin(&ws.lock.Packages[i])
+		return o == originUnknown || o == want
+	}
+	asLiteral, asStripped := may(literal, originTooth), may(stripped, originPackageToml)
+	switch {
+	case stripped < 0 && asLiteral:
+		return literal // the only one, whichever file either was read from
+	case literal < 0 && asStripped:
+		return stripped
+	case !asLiteral && !asStripped:
+		if owner == originUnknown && literal >= 0 && ws.readOrigin(p) != originTooth {
+			return literal
+		}
+		return -1
+	}
+	if ws.readOrigin(p) != originTooth {
+		return literal
+	}
+	if asStripped && ws.readOrigin(&ws.lock.Packages[stripped]) == originPackageToml {
+		return stripped
+	}
+	if asLiteral && ws.readOrigin(&ws.lock.Packages[literal]) == originTooth {
+		return literal
+	}
+	return -1
+}
+
+// matchRoleDependencies makes each dependency on a role variant of the
+// installed candidate c name the installed package that roleSatisfier chooses
+// for it, so that an uninstall that resolves matches it alike.
+func (ws *workspace) matchRoleDependencies(p *pkgmodel.LockedPackage, c *candidate) {
 	if !ws.resolver.compat {
-		return false
+		return
 	}
-	if ws.recordDependsOnRole(p) {
-		return ws.readOrigin(p) == originTooth
+	deps := recordedDeps(c.entry)
+	if len(deps) != len(c.deps) || !slices.ContainsFunc(deps, func(d recordedDep) bool {
+		return isRoleVariant(d.source.Variant)
+	}) {
+		return
 	}
-	return ws.knownOrigin(p) == originTooth
+	matched := slices.Clone(c.deps)
+	for i, d := range deps {
+		if !isRoleVariant(d.source.Variant) {
+			continue
+		}
+		j := ws.roleSatisfier(p, d, ws.satisfier(ref.Identity(d.source.Target, d.source.Variant), d.rng))
+		if j < 0 {
+			// The resolver reads it as the origin of the record says.
+			matched[i] = c.Dependencies()[i]
+			continue
+		}
+		if chosen, err := d.source.WithVariant(ws.lock.Packages[j].Variant); err == nil {
+			matched[i].Source = ws.resolver.graphRef(chosen)
+		}
+	}
+	c.deps = matched
+	if c.origin != nil {
+		c.origin.toothDeps = nil
+	}
 }
 
-// recordDependsOnRole reports whether a record's package file depends on a
-// role variant.
-func (ws *workspace) recordDependsOnRole(p *pkgmodel.LockedPackage) bool {
-	pf, err := pkgfile.Parse(p.Manifest)
-	return err == nil && dependsOnRole(pf)
+// orderFromTooth is orderNode.fromTooth of a record, as known (an unread
+// record counts as a lip.toml).
+func (ws *workspace) orderFromTooth(p *pkgmodel.LockedPackage) bool {
+	return ws.resolver.compat && ws.knownOrigin(p) == originTooth
+}
+
+// readOrderOrigins reads the origins of the records whose dependency on a
+// role variant R1 could satisfy with another node, so that the order may
+// depend on them.
+func (ws *workspace) readOrderOrigins(nodes []orderNode) {
+	if !ws.resolver.compat {
+		return
+	}
+	index := make(map[string]int, len(nodes))
+	for i := range nodes {
+		index[ref.Fold(nodes[i].identity)] = i
+	}
+	find := func(identity string, d recordedDep) int {
+		i, ok := index[ref.Fold(identity)]
+		if !ok || nodes[i].version == nil || !d.rng.Contains(*nodes[i].version) {
+			return -1
+		}
+		return i
+	}
+	for i := range nodes {
+		n := &nodes[i]
+		if n.fromTooth || n.locked == nil || ws.knownOrigin(n.locked) != originUnknown {
+			continue
+		}
+		for _, d := range recordedDeps(&pkgmodel.Entry{Deps: n.dependencies}) {
+			if !isRoleVariant(d.source.Variant) {
+				continue
+			}
+			j := find(ref.Identity(d.source.Target, roleCanonical(d.source.Variant)), d)
+			if j >= 0 && !nodes[j].fromTooth {
+				n.fromTooth = ws.readOrigin(n.locked) == originTooth
+				break
+			}
+		}
+	}
 }
 
 // readRecordArchive reads the package document of the archive a record was
@@ -524,7 +729,7 @@ func (ws *workspace) roleRecordsReplacedBy(candidates []*candidate) []string {
 	}
 	var out []string
 	for _, c := range candidates {
-		if installedPackage(ws.lock, c.Identity()) != nil {
+		if ws.installedPackage(c.Identity()) != nil {
 			continue
 		}
 		var other string
@@ -540,7 +745,7 @@ func (ws *workspace) roleRecordsReplacedBy(candidates []*candidate) []string {
 		if !ref.IsValidVariant(other) && other != "" {
 			continue
 		}
-		p := installedPackage(ws.lock, ref.Identity(c.id, other))
+		p := ws.installedPackage(ref.Identity(c.id, other))
 		if p == nil || ws.readOrigin(p) != want {
 			continue
 		}
@@ -561,12 +766,13 @@ func (ws *workspace) checkClientBuild(r request, c *candidate) error {
 		return nil
 	}
 	role := roleOf(c.variant)
-	p := installedPackage(ws.lock, c.Identity())
-	if !ref.IsValidVariant(role) || p == nil || ws.readOrigin(p) != originPackageToml {
+	p := ws.installedPackage(c.Identity())
+	if !ref.IsValidVariant(role) || p == nil {
 		return nil
 	}
 	pf, err := pkgfile.Parse(c.manifest)
-	if err != nil || pf.SelectEntry(role, ws.env.Side, ws.env.Platform) == nil {
+	if err != nil || pf.SelectEntry(role, ws.env.Side, ws.env.Platform) == nil ||
+		ws.readOrigin(p) != originPackageToml {
 		return nil
 	}
 	return &engineError{Msg: fmt.Sprintf("Cannot use '%s': %s %s is read from a tooth.json, which keeps its client"+
@@ -605,7 +811,7 @@ func (n orderNode) strippedIdentity(source ref.Ref) string {
 // isStripped reports whether the node is a package of a strippedIdentity
 // (one not read from a tooth.json).
 func (n orderNode) isStripped(identity string) bool {
-	return identity != "" && !n.fromTooth && ref.NamesEqual(n.identity, identity)
+	return identity != "" && !n.fromTooth
 }
 
 // #endregion

@@ -54,7 +54,7 @@ internal static class LocalArchiveBuilder {
     foreach (string key in source.Keys) {
       cancellationToken.ThrowIfCancellationRequested();
       await using Stream file = await source.OpenRead(key);
-      using Stream entry = OpenEntry(inner, key, CompressionLevel.Optimal);
+      using Stream entry = OpenEntry(inner, key, CompressionLevel.Fastest);
       await file.CopyToAsync(entry, cancellationToken);
     }
   }

@@ -19,16 +19,20 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Resolution for one operation (package 4): the candidates of a source for a range in the
@@ -54,6 +58,19 @@ final class Resolver implements Closeable {
      * variants"): set by the engine for a client workspace whose host turned them on.
      */
     boolean roleVariants;
+    /**
+     * Whether the operation is an uninstall: it leaves the game alone, and a dependency is satisfied by the installed
+     * package of its identity, whatever its source (lip-workspace(7), "Operations", "The game").
+     */
+    boolean uninstalling;
+    /**
+     * The game that a game request chooses, and its build hint: an installed package satisfies a dependency locally
+     * only when this game satisfies its game dependencies (lip-workspace(7), "Installed packages"). Null when the
+     * operation chooses none. A setup needs none of this: its resolver takes no package that does not fit its game.
+     */
+    String chosenGame, chosenHint = "";
+    /** Whether {@link #solve} passed over an installed package that does not fit {@link #chosenGame}. */
+    boolean passedOver;
     /** Cancellation token for host calls. */
     Cancel cancel;
     /** Optional host SourceProvider for third-party remote sources and unrecognized local paths. */
@@ -130,6 +147,7 @@ final class Resolver implements Closeable {
         /** The commit of a remote repository's archive (lowercase), else null (always null for SourceProvider). */
         final String commit;
         final String identity;
+        final String key;
         private Archive archive;
         /** True when read from a local package file (*.toml) that has no archive of files. */
         final boolean localPackageFile;
@@ -139,6 +157,10 @@ final class Resolver implements Closeable {
         final byte[] rawManifest;
         /** Whether it is a package of the state file, whose origin is read from its record ({@link #origin}). */
         boolean record;
+        /** The source that the state file records for a package of it. */
+        String recordedRef;
+        /** Whether {@link #solve} was given it as an installed package. */
+        boolean installed;
         private Origin origin;
         boolean originRead;
 
@@ -153,6 +175,7 @@ final class Resolver implements Closeable {
             this.entry = entry;
             this.commit = commit;
             this.identity = source.identity(manifest.id);
+            this.key = key(identity);
             this.archive = archive;
             this.localPackageFile = localPackageFile;
             this.localStore = localStore;
@@ -176,7 +199,8 @@ final class Resolver implements Closeable {
             return manifest.version;
         }
 
-        Origin origin() {
+        /** The origin when it is known without reading an archive; null otherwise. */
+        Origin knownOrigin() {
             if (origin != null) return origin;
             if (!record) return origin = manifest.packageFile.equals(ToothCompat.FILE) ? Origin.TOOTH_JSON : Origin.PACKAGE_FILE;
             JsonElement marker = manifest.json.get(READ_FROM);
@@ -184,7 +208,13 @@ final class Resolver implements Closeable {
                 boolean tooth = marker.isJsonPrimitive() && ToothCompat.FILE.equals(marker.getAsString());
                 return origin = tooth ? Origin.TOOTH_JSON : Origin.PACKAGE_FILE;
             }
-            if (!shapedDerived(manifest) || isProvidedSource(source)) return origin = Origin.PACKAGE_FILE;
+            if (isContentId(manifest.id) || !shapedDerived(manifest) || isProvidedSource(source)) return origin = Origin.PACKAGE_FILE;
+            return null;
+        }
+
+        /** The origin, reading the archive of an installed package when needed: only for a decision that depends on it. */
+        Origin origin() {
+            if (knownOrigin() != null) return origin;
             origin = Origin.UNREADABLE;
             try {
                 if (source.kind != Source.Kind.REPO || commit != null) {
@@ -204,6 +234,21 @@ final class Resolver implements Closeable {
             return origin;
         }
 
+        /** Whether {@code c} has the origin {@code o} and {@code d} the origin {@code p}; reads no archive needlessly. */
+        static boolean origins(Candidate c, Origin o, Candidate d, Origin p) {
+            Origin a = c.knownOrigin(), b = d.knownOrigin();
+            if (a != null && a != o || b != null && b != p) return false;
+            return c.origin() == o && d.origin() == p;
+        }
+
+        boolean uninstalling() {
+            return uninstalling;
+        }
+
+        boolean roleVariantsOn() {
+            return roleVariants;
+        }
+
         boolean fromTooth() {
             return roleVariants && origin() == Origin.TOOTH_JSON;
         }
@@ -213,6 +258,7 @@ final class Resolver implements Closeable {
          * another archive of the same version (a content package imported again) is other content.
          */
         boolean sameAs(StateFile.Pkg p) {
+            if (record && recordedRef.equals(p.ref) && key.equals(key(p.identity()))) return true;
             return key(identity).equals(key(p.identity())) && version().equals(p.manifest.version)
                     && (commit == null ? p.commit == null : commit.equals(p.commit))
                     && (source.kind != Source.Kind.LOCAL || source.toString().equals(p.ref));
@@ -257,6 +303,7 @@ final class Resolver implements Closeable {
         }
         Candidate c = new Candidate(Source.parse(p.ref), p.manifest, e, p.commit, null);
         c.record = true;
+        c.recordedRef = p.ref;
         records.put(recordKey(p), c);
         return c;
     }
@@ -666,6 +713,21 @@ final class Resolver implements Closeable {
         final boolean keep;
         final String neededBy;
         boolean toothDependent;
+        /** The package whose dependency on a role variant this is, while its origin is not asked for yet. */
+        Candidate dependent;
+        /** The installed package that satisfies this request locally (lip-workspace(7), "Installed packages"). */
+        Candidate local;
+        /** The source to record for {@link #local}; null keeps the recorded one. */
+        String localRef;
+        /** Whether only candidates that fit the chosen game satisfy this dependency. */
+        boolean fitGame;
+        private SemVerCore.Range parsed;
+
+        boolean inRange(String version) {
+            if (range == null) return true;
+            if (parsed == null) parsed = SemVerCore.Range.parse(range);
+            return parsed != null && parsed.matches(version);
+        }
 
         Request(Source source, String range, boolean explicit, boolean fresh, boolean keep, String neededBy) {
             this.source = source;
@@ -677,18 +739,20 @@ final class Resolver implements Closeable {
         }
     }
 
-    String clashKey(Candidate c) {
-        if (!roleVariants) return null;
-        Origin o = c.origin();
-        boolean role = isRoleVariant(c.source.variant);
-        if (o == Origin.TOOTH_JSON && role) return key(c.source.withVariant(roleCanonical(c.source.variant)).identity(c.manifest.id));
-        if (o == Origin.PACKAGE_FILE && !role) return key(c.identity);
-        return null;
+    /** Whether two packages are two builds of one package (lip-workspace(7), "Role variants", rule 2). */
+    boolean clash(Candidate a, Candidate b) {
+        if (!roleVariants) return false;
+        Candidate role = isRoleVariant(a.source.variant) ? a : b, plain = role == a ? b : a;
+        if (!isRoleVariant(role.source.variant) || isRoleVariant(plain.source.variant)
+                || !roleCanonical(role.source.variant).equals(plain.source.variant)) return false;
+        return Candidate.origins(role, Origin.TOOTH_JSON, plain, Origin.PACKAGE_FILE);
     }
 
     static final class Member {
         final Candidate candidate;
         boolean explicit;
+        /** The source to record for a kept package; null keeps the recorded one. */
+        String ref;
 
         Member(Candidate candidate, boolean explicit) {
             this.candidate = candidate;
@@ -698,24 +762,83 @@ final class Resolver implements Closeable {
 
     static boolean satisfies(Candidate c, Request r) {
         Source a = c.source, b = r.source;
-        SemVerCore.Range range = r.range == null ? null : SemVerCore.Range.parse(r.range);
-        if (r.range != null && (range == null || !range.matches(c.version()))) return false;
         if (a.kind != b.kind) return false;
-        if (!a.variant.equals(b.variant)) {
-            if (!r.toothDependent || !a.variant.equals(roleCanonical(b.variant)) || c.origin() != Origin.PACKAGE_FILE) return false;
+        if (a.kind != Source.Kind.REPO) {
+            if (!a.location.equals(b.location)) return false;
+        } else if (!key(a.location).equals(key(b.location)) || b.hasRef() && !refKey(a).equals(refKey(b))) {
+            return false;
         }
-        if (a.kind != Source.Kind.REPO) return a.location.equals(b.location);
-        return key(a.location).equals(key(b.location)) && (!b.hasRef() || refKey(a).equals(refKey(b)));
+        if (!a.variant.equals(b.variant) && (!r.toothDependent || !a.variant.equals(roleCanonical(b.variant)))) return false;
+        if (!r.inRange(c.version())) return false;
+        return a.variant.equals(b.variant) || c.origin() == Origin.PACKAGE_FILE;
     }
 
     private static String refKey(Source s) {
         return s.version != null ? "v" + s.version : s.branch != null ? "b" + s.branch : s.tag != null ? "t" + s.tag : "r" + s.rev;
     }
 
+    /** Why a game dependency {@code r} cannot be one on this side; null when it can. */
+    private String buildProblem(Request r) {
+        String variant = Virtual.checkVariant(r.source.location, r.source.variant);
+        if (variant != null) return variant;
+        if (Manifest.SIDE_CLIENT.equals(side) && !r.source.variant.isEmpty()) {
+            return "the client has no build \"" + r.source.variant + "\" of the game; it is one of the server";
+        }
+        return null;
+    }
+
+    /** Why the game {@code game} of the build {@code hint} does not satisfy {@code r}; null when it does. */
+    private static String gameProblem(Request r, String game, String hint) {
+        if (!r.source.variant.isEmpty() && !hint.isEmpty() && !hint.equals(r.source.variant)) {
+            return "the game of the workspace is the build " + hint + " of the server, not " + r.source.variant;
+        }
+        if (r.range != null && !Virtual.satisfies(game, r.range)) {
+            return "the game of the workspace is Minecraft " + game + ", which " + r.range + " does not match";
+        }
+        if (r.source.version != null) {
+            for (String v : Virtual.versionsOf(game)) if (SemVerCore.parse(v).compareTo(r.source.version) == 0) return null;
+            return "the game of the workspace is Minecraft " + game + ", not " + r.source.version;
+        }
+        return null;
+    }
+
+    /** The game dependencies of {@code c}. */
+    static List<Request> gameDependencies(Candidate c) throws PackageException {
+        List<Request> out = new ArrayList<>();
+        for (Map.Entry<String, String> d : c.entry.deps.entrySet()) {
+            if (!SourceChecks.isGameDependencyKey(d.getKey())) continue;
+            Source s = Source.parse(d.getKey());
+            if (Virtual.is(s)) out.add(new Request(s, d.getValue(), false, false, true, c.identity));
+        }
+        return out;
+    }
+
+    /** What the game request or dependency {@code r} needs of the game of the workspace, as {@link #solve} records it. */
+    GameNeed need(Request r) {
+        return new GameNeed(r, game != null && gameProblem(r, game, gameHint) == null && !(r.fresh && r.neededBy == null));
+    }
+
+    boolean validGame(Request r) {
+        return buildProblem(r) == null;
+    }
+
+    /** Whether {@link #chosenGame} satisfies the game dependencies of {@code c}. */
+    boolean fitsChosenGame(Candidate c) throws PackageException {
+        if (chosenGame == null) return true;
+        for (Request d : gameDependencies(c)) {
+            if (buildProblem(d) != null || gameProblem(d, chosenGame, chosenHint) != null) return false;
+        }
+        return true;
+    }
+
     List<Member> solve(List<Request> requests, List<Candidate> installed) throws PackageException {
         gameNeeds.clear();
+        passedOver = false;
         Search s = new Search();
-        for (Candidate c : installed) s.installed.put(key(c.identity), c);
+        for (Candidate c : installed) {
+            c.installed = true;
+            s.installed.put(c.key, c);
+        }
         List<Request> agenda = new ArrayList<>();
         for (Request r : requests) if (r.source.hasRef()) agenda.add(r);
         for (Request r : requests) if (!r.source.hasRef()) agenda.add(r);
@@ -745,6 +868,7 @@ final class Resolver implements Closeable {
             if (i == agenda.size()) return true;
             Request r = agenda.get(i);
             if (Virtual.is(r.source)) {
+                if (uninstalling) return search(agenda, i + 1);
                 String build = build(r);
                 if (build != null) {
                     if (r.neededBy == null) {
@@ -764,34 +888,114 @@ final class Resolver implements Closeable {
                 needs.remove(needs.size() - 1);
                 return false;
             }
+            if (r.local != null && !members.containsKey(r.local.key)) {
+                return select(agenda, i, r, r.local);
+            }
             if (isContent(r.source)) {
                 return content(agenda, i, r);
             }
-            for (Member m : members.values()) {
-                if (!standsIn(m.candidate, r)) continue;
-                boolean was = m.explicit;
-                m.explicit |= r.explicit;
-                if (search(agenda, i + 1)) return true;
-                m.explicit = was;
-                return false;
+            if (r.source.kind != Source.Kind.REPO) {
+                for (Member m : members.values()) {
+                    if (standsIn(m.candidate, r)) return reuse(agenda, i, r, m);
+                }
+                Candidate keep = null;
+                if (r.keep) for (Candidate c : installed.values()) if (standsIn(c, r)) keep = c;
+                return choose(agenda, i, r, keep);
             }
-            String staticIdentity = r.source.kind == Source.Kind.REPO ? key(r.source.identity(r.source.location)) : null;
-            if (staticIdentity != null && members.containsKey(staticIdentity)) {
-                return fail(r, null, "it needs another package of the identity " + members.get(staticIdentity).candidate.identity);
+            String staticIdentity = key(r.source.identity(r.source.location));
+            String canonical = key(r.source.withVariant(roleCanonical(r.source.variant)).identity(r.source.location));
+            boolean role = r.dependent != null || r.toothDependent;
+            Member exact = members.get(staticIdentity);
+            if (exact != null && standsIn(exact.candidate, r)) return reuse(agenda, i, r, exact);
+            if (role) {
+                Member other = members.get(canonical);
+                if (other != null && r.inRange(other.candidate.version()) && (other.candidate.source.kind == Source.Kind.REPO
+                        || uninstalling && other.candidate.installed)) {
+                    if (sole(r, staticIdentity, other.candidate)) {
+                        return reuse(agenda, i, r, other);
+                    }
+                    decide(r, other.candidate);
+                    if (standsIn(other.candidate, r)) return reuse(agenda, i, r, other);
+                }
+            }
+            if (exact != null) {
+                return fail(r, null, "it needs another package of the identity " + exact.candidate.identity);
             }
             Candidate keep = null;
-            if (r.keep) for (Candidate c : installed.values()) if (standsIn(c, r)) keep = c;
+            if (r.keep) {
+                Candidate c = installed.get(staticIdentity);
+                Candidate o = role ? installed.get(canonical) : null;
+                if (c != null && !standsIn(c, r)) c = null;
+                if (o != null && (!r.inRange(o.version()) || o.source.kind != Source.Kind.REPO
+                        && !(uninstalling && o.installed))) o = null;
+                if (c != null) {
+                    keep = c;
+                    if (o != null) decide(r, o);
+                } else if (o != null) {
+                    if (sole(r, staticIdentity, o)) {
+                        keep = o;
+                    } else {
+                        decide(r, o);
+                        if (standsIn(o, r)) keep = o;
+                    }
+                }
+            }
+            return choose(agenda, i, r, keep);
+        }
+
+        /** Whether, in an uninstall, only the canonical installed package can satisfy {@code r} without reading an origin. */
+        private boolean sole(Request r, String exact, Candidate o) {
+            if (!uninstalling || !o.installed) return false;
+            Candidate c = installed.get(exact);
+            if (c != null && r.inRange(c.version())) return false;
+            Origin b = o.knownOrigin();
+            if (r.dependent != null) return b == null || b == Origin.PACKAGE_FILE;
+            return r.toothDependent && b == null;
+        }
+
+        /** Settles whether {@code r} names role variants; {@code other}, when given, is the package that would satisfy it so. */
+        private void decide(Request r, Candidate other) {
+            if (r.dependent == null) return;
+            if (other != null) {
+                if (other.knownOrigin() != null && other.knownOrigin() != Origin.PACKAGE_FILE) return;
+            }
+            r.toothDependent = r.dependent.fromTooth();
+            r.dependent = null;
+        }
+
+        private boolean reuse(List<Request> agenda, int i, Request r, Member m) throws PackageException {
+            boolean was = m.explicit;
+            m.explicit |= r.explicit;
+            if (search(agenda, i + 1)) return true;
+            m.explicit = was;
+            return false;
+        }
+
+        private boolean choose(List<Request> agenda, int i, Request r, Candidate keep) throws PackageException {
             Candidates cs = null;
             int tried = 0;
+            if (keep != null && r.neededBy != null && !fitsChosenGame(keep)) {
+                keep = null;
+                r.fitGame = true;
+                passedOver = true;
+            }
             for (int k = keep == null ? 0 : -1; ; k++) {
-                if (k >= 0 && cs == null) cs = resolve(r.source, r.range, r.fresh, r.toothDependent);
+                if (k >= 0 && cs == null) {
+                    decide(r, null);
+                    cs = resolve(r.source, r.range, r.fresh, r.toothDependent);
+                }
                 Candidate c = k < 0 ? keep : cs.get(k);
                 if (c == null) break;
-                if (k >= 0 && keep != null && c.version().equals(keep.version()) && key(c.identity).equals(key(keep.identity))) continue;
+                if (k >= 0 && keep != null && c.version().equals(keep.version()) && c.key.equals(keep.key)) continue;
                 tried++;
-                String id = key(c.identity);
+                String id = c.key;
+                if (r.fitGame && !fitsChosenGame(c)) {
+                    fail(r, null, c.identity + " " + c.version() + " does not fit the game " + chosenGame);
+                    continue;
+                }
                 if (members.containsKey(id)) {
                     fail(r, null, "its package " + c.identity + " is already selected from " + members.get(id).candidate.source);
+                    if (r.source.kind == Source.Kind.REPO && !r.toothDependent) break;
                     continue;
                 }
                 if (select(agenda, i, r, c)) return true;
@@ -805,12 +1009,7 @@ final class Resolver implements Closeable {
         }
 
         private String build(Request r) {
-            String variant = Virtual.checkVariant(r.source.location, r.source.variant);
-            if (variant != null) return variant;
-            if (Manifest.SIDE_CLIENT.equals(side) && !r.source.variant.isEmpty()) {
-                return "the client has no build \"" + r.source.variant + "\" of the game; it is one of the server";
-            }
-            return null;
+            return buildProblem(r);
         }
 
         private String game(Request r) {
@@ -820,25 +1019,14 @@ final class Resolver implements Closeable {
                         + r.source + (r.range == null ? "" : " " + r.range));
                 return null;
             }
-            if (!r.source.variant.isEmpty() && !gameHint.isEmpty() && !gameHint.equals(r.source.variant)) {
-                return "the game of the workspace is the build " + gameHint + " of the server, not " + r.source.variant;
-            }
-            if (r.range != null && !Virtual.satisfies(game, r.range)) {
-                return "the game of the workspace is Minecraft " + game + ", which " + r.range + " does not match";
-            }
-            if (r.source.version != null) {
-                for (String v : Virtual.versionsOf(game)) if (SemVerCore.parse(v).compareTo(r.source.version) == 0) return null;
-                return "the game of the workspace is Minecraft " + game + ", not " + r.source.version;
-            }
-            return null;
+            return gameProblem(r, game, gameHint);
         }
 
         private boolean select(List<Request> agenda, int i, Request r, Candidate c) throws PackageException {
-            String id = key(c.identity);
-            for (Member m : members.values()) {
-                if (!key(m.candidate.manifest.id).equals(key(c.manifest.id)) || c.record && m.candidate.record) continue;
-                String a = clashKey(c), b = a == null ? null : clashKey(m.candidate);
-                if (a != null && a.equals(b)) {
+            String id = c.key;
+            if (roleVariants) for (Member m : members.values()) {
+                if (c.record && m.candidate.record || !key(m.candidate.manifest.id).equals(key(c.manifest.id))) continue;
+                if (clash(c, m.candidate)) {
                     boolean first = failure == null;
                     fail(r, null, c.identity + " " + c.version() + " and " + m.candidate.identity + " "
                             + m.candidate.version() + " are two builds of one package (one read from a tooth.json)");
@@ -846,11 +1034,18 @@ final class Resolver implements Closeable {
                     return false;
                 }
             }
-            members.put(id, new Member(c, r.explicit));
+            Member member = new Member(c, r.explicit);
+            if (c == r.local) member.ref = r.localRef;
+            members.put(id, member);
             int size = agenda.size();
             if (!noDependencies) for (Map.Entry<String, String> d : c.entry.deps.entrySet()) {
                 Request dep = new Request(Source.parse(d.getKey()), d.getValue(), false, false, true, c.identity);
-                dep.toothDependent = roleVariants && isRoleVariant(dep.source.variant) && c.fromTooth();
+                dep.fitGame = r.fitGame;
+                if (roleVariants && isRoleVariant(dep.source.variant)) {
+                    Origin o = c.knownOrigin();
+                    if (o == null) dep.dependent = c;
+                    else dep.toothDependent = o == Origin.TOOTH_JSON;
+                }
                 agenda.add(dep);
             }
             if (search(agenda, i + 1)) return true;
@@ -891,6 +1086,13 @@ final class Resolver implements Closeable {
         }
 
         private boolean standsIn(Candidate c, Request r) throws PackageException {
+            if (r.neededBy != null && c.installed) {
+                // lip-workspace(7), "Installed packages": an installed package satisfies a dependency with or without a ref.
+                if (satisfies(c, r)) return true;
+                return uninstalling && r.inRange(c.version()) && (c.key.equals(key(r.source.identity(r.source.location)))
+                        || r.toothDependent && c.source.variant.equals(roleCanonical(r.source.variant))
+                        && key(c.manifest.id).equals(key(r.source.location)) && c.origin() == Origin.PACKAGE_FILE);
+            }
             return satisfies(c, r) && (!c.source.hasRef() || r.source.hasRef() || tagSatisfies(c.source, r)
                     || resolve(r.source, r.range, r.fresh, r.toothDependent).get(0) != null);
         }
@@ -914,7 +1116,53 @@ final class Resolver implements Closeable {
     static final String INTERNAL = "levimc.internal/";
 
     static boolean isContent(Source s) {
-        return s.kind == Source.Kind.REPO && key(s.location).startsWith(INTERNAL);
+        return s.kind == Source.Kind.REPO && isContentId(s.location);
+    }
+
+    static boolean isContentId(String id) {
+        return key(id).startsWith(INTERNAL);
+    }
+
+    /**
+     * The packages that an uninstall keeps (lip-workspace(7), "Operations"), in the order of {@code installed}: those
+     * reachable from the roots over recorded dependencies, each satisfied by the installed package of its identity.
+     * Null when a reached dependency has no such package.
+     */
+    List<Member> reachable(List<Candidate> installed, Set<String> roots) throws PackageException {
+        Map<String, Candidate> byId = new HashMap<>();
+        for (Candidate c : installed) byId.put(c.key, c);
+        Set<String> seen = new HashSet<>();
+        Deque<Candidate> todo = new ArrayDeque<>();
+        for (Candidate c : installed) if (roots.contains(c.key) && seen.add(c.key)) todo.add(c);
+        while (!todo.isEmpty()) {
+            PackageException.checkCancel(cancel);
+            Candidate c = todo.pop();
+            for (Map.Entry<String, String> d : c.entry.deps.entrySet()) {
+                Request r = new Request(Source.parse(d.getKey()), d.getValue(), false, false, true, c.identity);
+                if (Virtual.is(r.source)) continue;
+                Candidate to = recorded(byId, c, r);
+                if (to == null) return null;
+                if (seen.add(to.key)) todo.add(to);
+            }
+        }
+        List<Member> out = new ArrayList<>();
+        for (Candidate c : installed) if (seen.contains(c.key)) out.add(new Member(c, roots.contains(c.key)));
+        return out;
+    }
+
+    private Candidate recorded(Map<String, Candidate> byId, Candidate from, Request r) {
+        Candidate exact = byId.get(key(r.source.identity(r.source.location)));
+        if (exact != null && !r.inRange(exact.version())) exact = null;
+        if (!roleVariants || !isRoleVariant(r.source.variant)) return exact;
+        Candidate other = byId.get(key(r.source.withVariant(roleCanonical(r.source.variant)).identity(r.source.location)));
+        if (other == null || !r.inRange(other.version())) return exact;
+        // Only one installed package can satisfy it: no archive is read to decide.
+        if (exact == null && (from.knownOrigin() == null || other.knownOrigin() == null)) {
+            Origin a = from.knownOrigin(), b = other.knownOrigin();
+            if (a != null && a != Origin.TOOTH_JSON || b != null && b != Origin.PACKAGE_FILE) return null;
+            return other;
+        }
+        return Candidate.origins(from, Origin.TOOTH_JSON, other, Origin.PACKAGE_FILE) ? other : exact;
     }
 
     private List<Member> order(Map<String, Member> members) {
@@ -927,20 +1175,33 @@ final class Resolver implements Closeable {
 
     static Map<String, List<String>> dependencies(Collection<Member> members) {
         Map<String, Member> byId = new LinkedHashMap<>();
-        for (Member m : members) byId.put(key(m.candidate.identity), m);
+        for (Member m : members) byId.put(m.candidate.key, m);
         Map<String, List<String>> edges = new HashMap<>();
         for (Map.Entry<String, Member> m : byId.entrySet()) {
+            Candidate from = m.getValue().candidate;
             List<String> to = new ArrayList<>();
-            for (Map.Entry<String, String> d : m.getValue().candidate.entry.deps.entrySet()) {
+            for (Map.Entry<String, String> d : from.entry.deps.entrySet()) {
                 Request r;
                 try {
-                    r = new Request(Source.parse(d.getKey()), d.getValue(), false, false, true, null);
+                    r = new Request(Source.parse(d.getKey()), d.getValue(), false, false, true, from.identity);
                 } catch (PackageException e) {
                     continue;
                 }
-                r.toothDependent = isRoleVariant(r.source.variant) && m.getValue().candidate.fromTooth();
-                for (Map.Entry<String, Member> other : byId.entrySet()) {
-                    if (satisfies(other.getValue().candidate, r) && !to.contains(other.getKey())) to.add(other.getKey());
+                if (Virtual.is(r.source)) continue;
+                String id = key(r.source.identity(r.source.location));
+                Member exact = byId.get(id);
+                if (exact != null && (satisfies(exact.candidate, r)
+                        || (isContent(r.source) || from.uninstalling()) && r.inRange(exact.candidate.version()))) {
+                    if (!to.contains(id)) to.add(id);
+                }
+                if (from.roleVariantsOn() && isRoleVariant(r.source.variant)) {
+                    String other = key(r.source.withVariant(roleCanonical(r.source.variant)).identity(r.source.location));
+                    Member o = byId.get(other);
+                    if (o != null && !to.contains(other) && r.inRange(o.candidate.version())
+                            && Candidate.origins(from, Origin.TOOTH_JSON, o.candidate, Origin.PACKAGE_FILE)) {
+                        r.toothDependent = true;
+                        if (satisfies(o.candidate, r) || from.uninstalling()) to.add(other);
+                    }
                 }
             }
             edges.put(m.getKey(), to);
