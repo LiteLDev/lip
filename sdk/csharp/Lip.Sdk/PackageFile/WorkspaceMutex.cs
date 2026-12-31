@@ -22,8 +22,7 @@ internal sealed class WorkspaceMutex : IDisposable {
   /// The directory of the lock file must exist.
   public static WorkspaceMutex Acquire(IFileSystem fs, string path, string workspaceRoot) {
     try {
-      WorkspaceMutex mutex = new(fs.FileStream.New(
-          path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1));
+      WorkspaceMutex mutex = new(ExclusiveFile.Open(fs, path));
       RunTrace.Write("lock", $"Acquired the workspace lock {path}");
       return mutex;
     }
@@ -45,7 +44,7 @@ internal sealed class WorkspaceMutex : IDisposable {
     }
   }
 
-  /// A sharing or lock violation on Windows; elsewhere the failed flock.
+  /// A sharing or lock violation on Windows; elsewhere the failed lock.
   internal static bool IsLocked(IOException ex) =>
       ex is not FileNotFoundException and not DirectoryNotFoundException
       && (!OperatingSystem.IsWindows() || (ex.HResult & 0xFFFF) is 32 or 33);
