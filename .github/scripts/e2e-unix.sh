@@ -20,7 +20,22 @@ else
 fi
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/proxy" \
   > "$RUNNER_TEMP/proxy.log" 2>&1 &
-trap 'kill $!' EXIT
+server=$!
+trap 'kill "$server"' EXIT
+
+# On a hosted Mac it can take longer to answer than install.sh goes on trying.
+for ((i = 0; i < 60; i++)); do
+  if curl -fs -o /dev/null --max-time 5 "$LIP_GITHUB_PROXY"; then
+    break
+  fi
+  sleep 2
+done
+if ((i == 60)); then
+  echo "::error::The server of the release does not answer at $LIP_GITHUB_PROXY."
+  cat "$RUNNER_TEMP/proxy.log"
+  exit 1
+fi
+echo "The server of the release answered after $SECONDS seconds."
 
 if [ "$RUNNER_OS" = Linux ]; then
   failed=()
