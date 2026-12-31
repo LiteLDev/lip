@@ -45,13 +45,6 @@ func Platform(e host.Environment) string {
 	return DefaultPlatform
 }
 
-func ConfigDir(e host.Environment) string {
-	if e == nil {
-		return ""
-	}
-	return strings.TrimSpace(e.ConfigDir())
-}
-
 func CacheDir(e host.Environment) string {
 	if e == nil {
 		return ""

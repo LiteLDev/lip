@@ -97,7 +97,6 @@ final class ConcurrentWorkspace {
         ws = base.ws;
         this.cache = cache;
         base.writeState();
-        new File(root, "config").mkdirs();
         byte[] builds = Files.readAllBytes(Conformance.file("server/bds-versions.json").toPath());
         transport = new OkHttpClient.Builder().addInterceptor(chain -> {
             String url = chain.request().url().toString();
@@ -265,7 +264,7 @@ final class ConcurrentWorkspace {
             onHook.run();
             return command.equals("fail") ? 1 : 0;
         }, reporter, confirmer, assets, provider,
-                new TestHostEnvironment(new File(base.root, "config"), cache, transport));
+                new TestHostEnvironment(cache, transport));
         return EngineFactory.open(ws, new EngineOptions("server", PreparedWorkspace.PLATFORM, null, false,
                 Collections.<String>emptyList(), concurrent), host);
     }

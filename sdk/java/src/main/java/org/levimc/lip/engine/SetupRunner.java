@@ -69,8 +69,9 @@ final class SetupRunner {
                     "'" + reqLoaderVer + "' is not a valid loader version");
         }
 
-        return Operation.<SetupPlan, LipException>run(engine, cancel, listener, dryRun, planOnly, true,
-                (http, reports, journal, preparing) -> carryOut(engine, request, opts, cancel, planOnly, dryRun, reports,
+        Engine.Configured configured = engine.configured(opts, cancel);
+        return Operation.<SetupPlan, LipException>run(engine, configured.githubProxy, cancel, listener, dryRun, planOnly, true,
+                (http, reports, journal, preparing) -> carryOut(engine, request, configured.options, cancel, planOnly, dryRun, reports,
                         side, build, reqGame, reqLoaderVer, http, journal, preparing));
     }
 

@@ -349,7 +349,6 @@ func (h *fixtureHost) Progress(host.Progress)       {}
 func (h *fixtureHost) AppName() string              { return "lip-test" }
 func (h *fixtureHost) UserAgent() string            { return "lip-test" }
 func (h *fixtureHost) Platform() string             { return fixturePlatform }
-func (h *fixtureHost) ConfigDir() string            { return filepath.Join(h.cache, "config") }
 func (h *fixtureHost) CacheDir() string             { return filepath.Join(h.cache, "cache") }
 func (h *fixtureHost) DataDir() string              { return filepath.Join(h.cache, "data") }
 func (h *fixtureHost) StateDir() string             { return filepath.Join(h.cache, "state") }

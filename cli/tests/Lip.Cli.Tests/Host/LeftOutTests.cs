@@ -158,7 +158,7 @@ public class LeftOutTests {
         fs, _ui.Object, null, root, transport: transport);
     CancellationToken token = TestContext.Current.CancellationToken;
     using (Lip.Sdk.Infrastructure.SdkTestHooks.Use(fs)) {
-      Engine engine = await client.OpenEngineAsync(token);
+      Engine engine = client.OpenEngine();
       await LipClients.ConfirmLeftOutAsync(
           client, engine, new SetupRequest(null, "windows", false, null, []), token);
     }

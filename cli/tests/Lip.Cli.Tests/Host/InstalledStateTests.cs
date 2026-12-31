@@ -62,7 +62,7 @@ public sealed class InstalledStateTests {
 
     CancellationToken token = TestContext.Current.CancellationToken;
     using (SdkTestHooks.Use(_fs)) {
-      Engine engine = await _client.OpenEngineAsync(token);
+      Engine engine = _client.OpenEngine();
       GameVersion? game = await engine.GameAsync(token);
       IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(token);
       _fs.Clear();
@@ -85,7 +85,7 @@ public sealed class InstalledStateTests {
     Write(state);
     CancellationToken token = TestContext.Current.CancellationToken;
     using (SdkTestHooks.Use(_fs)) {
-      Engine engine = await _client.OpenEngineAsync(token);
+      Engine engine = _client.OpenEngine();
       LipException expected = await Assert.ThrowsAnyAsync<LipException>(async () => {
         await engine.GameAsync(token);
         await engine.PackagesAsync(token);

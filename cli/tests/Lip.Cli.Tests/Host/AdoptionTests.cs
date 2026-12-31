@@ -272,7 +272,7 @@ public sealed class AdoptionTests {
     AddPack("behavior_packs/shipped", Shipped);
     LipWorkspace client = TuiHarness.CreateWorkspace(
         _fs, Mock.Of<IUserInteraction>(), null, _root);
-    Engine engine = await client.OpenEngineAsync(Token);
+    Engine engine = client.OpenEngine();
     Assert.Equal([PackId(Shipped)], await engine.AdoptAsync(Token));
     string before = _fs.File.ReadAllText(Full(".lip/state.json"));
 

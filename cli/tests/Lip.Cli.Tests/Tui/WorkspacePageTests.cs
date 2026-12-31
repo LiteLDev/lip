@@ -190,11 +190,8 @@ public sealed class WorkspacePageTests {
     fs.AddFile(
         Path.Join(Root, "server.properties"),
         new MockFileData("level-name=Survival\ngamemode=creative\nserver-port=19140\n"));
-    TestEnvironment env = new();
-    SdkTestHooks.Bind(env, fs);
-    Lip.Cli.Internal.CliFileSystem.Bind(env, fs);
-    await Config.Open(new HostServices(env), Root)
-        .SetAsync(Scope.Workspace, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
+    await TuiHarness.OpenConfig(fs, Root)
+        .SetAsync(Scope.Workspace, Config.Restart, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
     using TuiHarness tui = Start(fs: fs);
 
     await tui.WaitFor("LeviLamina 1.1.0");
@@ -513,7 +510,7 @@ public sealed class WorkspacePageTests {
     tui.Snapshot("workspace-github-direct");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(WorkspaceText.GithubDirectSaved);
-    Assert.Equal("", await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Equal("", await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
 
     // The list, the information, and the rows of a workspace that is missing.
     await tui.WaitFor(WorkspacesText.Missing);
@@ -564,11 +561,8 @@ public sealed class WorkspacePageTests {
   [InlineData("https://proxy.example/")]
   public async Task Github_WithAConfiguredProxy_IsNotChecked(string proxy) {
     MockFileSystem fs = Files();
-    TestEnvironment env = new();
-    SdkTestHooks.Bind(env, fs);
-    Lip.Cli.Internal.CliFileSystem.Bind(env, fs);
-    await Config.Open(new HostServices(env), Root)
-        .SetAsync(Scope.User, ConfigStore.GithubProxyKey, proxy, TestContext.Current.CancellationToken);
+    await TuiHarness.OpenConfig(fs, Root)
+        .SetAsync(Scope.User, Config.GithubProxy, proxy, TestContext.Current.CancellationToken);
     Probe probe = new(503);
     using TuiHarness tui = Start(probe: probe, fs: fs);
     await tui.WaitFor("● " + Root);
@@ -591,7 +585,7 @@ public sealed class WorkspacePageTests {
     tui.Press(ConsoleKey.Enter);
 
     await tui.WaitFor($"page Settings, request {PageRequest.GithubProxy}");
-    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
   }
 
   [Fact]
@@ -605,7 +599,7 @@ public sealed class WorkspacePageTests {
     Assert.Contains(WorkspaceText.GithubProxy, tui.Screen);
     Assert.Contains(CommonText.ConnectDirectly, tui.Screen);
     Assert.Contains(CommonText.Later, tui.Screen);
-    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
 
     // ↑ from the first answer goes round to the last one, "later".
     tui.Press(ConsoleKey.UpArrow);
@@ -615,7 +609,7 @@ public sealed class WorkspacePageTests {
     await Ticks(tui);
 
     Assert.DoesNotContain(WorkspaceText.GithubTitle, tui.Screen);
-    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
     Assert.Equal(1, Volatile.Read(ref probe.Requests));
     Assert.Equal(PageId.Workspace, await tui.Invoke(() => tui.Context.CurrentPage));
   }
@@ -629,7 +623,7 @@ public sealed class WorkspacePageTests {
     await tui.WaitUntilGone(WorkspaceText.GithubTitle);
     await Ticks(tui);
 
-    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
     Assert.True(await tui.Invoke(() => tui.Context.ContentFocused));
     Assert.Contains("● " + Root, tui.Screen);
   }
@@ -644,7 +638,7 @@ public sealed class WorkspacePageTests {
     tui.Press(ConsoleKey.Enter);
 
     await tui.WaitFor(WorkspaceText.GithubDirectSaved);
-    Assert.Equal("", await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Equal("", await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
     Assert.DoesNotContain(WorkspaceText.GithubTitle, tui.Screen);
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
   }
@@ -660,7 +654,7 @@ public sealed class WorkspacePageTests {
     await tui.WaitFor($"page Settings, request {PageRequest.GithubProxy}");
     await Ticks(tui);
     Assert.DoesNotContain(WorkspaceText.GithubTitle, tui.Screen);
-    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
   }
 
   [Fact]

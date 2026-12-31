@@ -17,7 +17,6 @@ public sealed class LipWorkspace {
   private static readonly string[] s_protectedDirs = [CliAssetHandler.ModsDirectory];
   private readonly Func<Stream>? _hookOutput;
   private Engine? _engine;
-  private string? _engineProxy;
 
   internal LipWorkspace(
       IFileSystem fileSystem,
@@ -50,29 +49,15 @@ public sealed class LipWorkspace {
 
   public CurseForgeClient CurseForge { get; }
 
-  /// Opens or reuses an Engine configured with the current effective github_proxy.
-  public async Task<Engine> OpenEngineAsync(CancellationToken cancellationToken = default) {
-    string effectiveProxy = await EffectiveGithubProxyAsync(cancellationToken);
-    if (_engine is not null && _engineProxy == effectiveProxy) {
-      return _engine;
-    }
-
-    _engineProxy = effectiveProxy;
-    _engine = EngineFactory.Open(
-        WorkspaceRoot,
-        new EngineOptions("server", GameSetup.ServerPlatform, effectiveProxy, ProtectedDirs: s_protectedDirs),
-        Host);
-    return _engine;
-  }
+  /// The Engine of the workspace. It reads the configuration for each operation.
+  public Engine OpenEngine() => _engine ??= CreateFreshEngine();
 
   /// Creates a new Engine for a fresh operation or preview-then-apply pair.
-  public async Task<Engine> CreateFreshEngineAsync(CancellationToken cancellationToken = default) {
-    string effectiveProxy = await EffectiveGithubProxyAsync(cancellationToken);
-    return EngineFactory.Open(
-        WorkspaceRoot,
-        new EngineOptions("server", GameSetup.ServerPlatform, effectiveProxy, ProtectedDirs: s_protectedDirs),
-        Host);
-  }
+  public Engine CreateFreshEngine() =>
+      EngineFactory.Open(
+          WorkspaceRoot,
+          new EngineOptions("server", GameSetup.ServerPlatform, ProtectedDirs: s_protectedDirs),
+          Host);
 
   public async Task<string?> ConfiguredGithubProxyAsync(CancellationToken cancellationToken = default) =>
       await ConfigStore.GetAsync(Scope.User, Config.GithubProxy, cancellationToken);
@@ -88,16 +73,6 @@ public sealed class LipWorkspace {
           ? Config.EffectiveGithubProxy(null, configured: false, inMainlandChina: true)
           : null;
 
-  public async Task<bool> RunHooksSettingAsync(CancellationToken cancellationToken = default) =>
-      !string.Equals(
-          await ConfigStore.GetAsync(Scope.User, Config.RunHooks, cancellationToken),
-          "false",
-          StringComparison.OrdinalIgnoreCase);
-
-  public async Task<bool> IgnoreScriptsAsync(
-      bool noHooksFlag, CancellationToken cancellationToken = default) =>
-      noHooksFlag || !await RunHooksSettingAsync(cancellationToken);
-
   public async Task<string?> LanguageAsync(CancellationToken cancellationToken = default) =>
       await ConfigStore.GetAsync(Scope.User, Config.Language, cancellationToken);
 
@@ -111,7 +86,7 @@ public sealed class LipWorkspace {
   /// read of the state file gives all of them, and the packages leave out the game.
   internal async Task<InstalledState> ReadInstalledAsync(
       bool withState = false, CancellationToken cancellationToken = default) {
-    Engine engine = await OpenEngineAsync(cancellationToken);
+    Engine engine = OpenEngine();
     cancellationToken.ThrowIfCancellationRequested();
     if (Host.GameProvider is BdsGameProvider && ReadStateOrNull() is {
       Side: "server", Platform: GameSetup.ServerPlatform
@@ -171,7 +146,9 @@ public static class LipClients {
       Func<Stream>? hookOutput = null,
       string? workspace = null) {
     LipEnvironment environment = Invocation.Current.Environment;
-    WorkspaceSystemPreparer systemPreparer = new(fileSystem, userInteraction);
+    TomlConfigProvider configuration = new(
+        fileSystem, userInteraction, LipDirectories.ConfigOf(Invocation.Current));
+    WorkspaceSystemPreparer systemPreparer = new(fileSystem, userInteraction, configuration);
     CatalogClient catalog = Catalog.Open(
         new CatalogOptions("server", GameSetup.ServerPlatform),
         new HostServices(environment));
@@ -190,7 +167,8 @@ public static class LipClients {
             systemPreparer,
             () => workspace ?? fileSystem.Directory.GetCurrentDirectory()),
         AssetHandler: new CliAssetHandler(fileSystem, environment.CacheDir),
-        SourceProvider: new CliSourceProvider(fileSystem, environment, CurseForgeApiKey.Value));
+        SourceProvider: new CliSourceProvider(fileSystem, environment, CurseForgeApiKey.Value),
+        ConfigProvider: configuration);
   }
 
   public static void UseOptions(
@@ -198,7 +176,12 @@ public static class LipClients {
       bool acceptRosettaLicense,
       bool assumeYes,
       GameConsent game = GameConsent.Never,
-      bool acceptEula = false) {
+      bool acceptEula = false,
+      bool dryRun = false) {
+    if (workspace.Host.ConfigProvider is TomlConfigProvider configuration) {
+      configuration.DryRun = dryRun;
+    }
+
     if (workspace.Host.GameProvider is BdsGameProvider provider) {
       provider.AcceptRosettaLicense = acceptRosettaLicense;
     }

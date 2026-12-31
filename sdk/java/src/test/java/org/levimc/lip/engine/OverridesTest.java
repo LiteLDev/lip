@@ -1,6 +1,7 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.levimc.lip.host.Reporter;
 import org.levimc.lip.internal.HostInternals;
 
@@ -53,7 +54,7 @@ public class OverridesTest {
         assumeTrue(TestHttps.hasGit());
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
-        engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
+        engine = new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")), server.client,
                 "android-arm64", null);
     }
 
@@ -78,15 +79,15 @@ public class OverridesTest {
         server.commit(repo, "v" + version, all);
     }
 
-    private void install(String... s) throws PackageException {
+    private void install(String... s) throws LipException {
         engine.reporter(listener).installWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
-    private void update(String... s) throws PackageException {
+    private void update(String... s) throws LipException {
         engine.reporter(listener).updateWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
-    private void uninstall(String... s) throws PackageException {
+    private void uninstall(String... s) throws LipException {
         engine.reporter(listener).uninstallWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
@@ -356,7 +357,7 @@ public class OverridesTest {
         assertEquals(BASE, locked(TOP).getAsJsonArray("overrides").get(0).getAsJsonObject().get("owner").getAsString());
     }
 
-    private void drop(String... s) throws PackageException {
+    private void drop(String... s) throws LipException {
         engine.reporter(listener).uninstallWithPlan(Arrays.asList(s), new OperationOptions(false, false, true), new Cancel());
     }
 

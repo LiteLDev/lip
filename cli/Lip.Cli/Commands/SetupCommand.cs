@@ -110,17 +110,16 @@ public class SetupCommand(LipWorkspace workspace, IUserInteraction userInteracti
     SetupRequest request = settings.Request();
     LipClients.UseOptions(
         _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
-        settings.AcceptEula);
-    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+        settings.AcceptEula, settings.DryRun);
+    Engine engine = _workspace.OpenEngine();
     if (!settings.DryRun) {
       await LipClients.ConfirmLeftOutAsync(_workspace, engine, request, cancellationToken);
     }
 
-    bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
     using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
     await engine.SetupAsync(
         request,
-        new OperationOptions(settings.DryRun, ignoreScripts),
+        new OperationOptions(settings.DryRun, settings.NoHooks),
         cancellationToken);
     if (settings.DryRun) {
       await _userInteraction.PrintInfo("Dry run: nothing was changed.");

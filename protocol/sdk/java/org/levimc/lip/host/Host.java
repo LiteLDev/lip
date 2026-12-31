@@ -10,6 +10,10 @@ public final class Host {
             Confirmer confirmer, AssetHandler assetHandler, SourceProvider sourceProvider,
             Environment environment) { throw new UnsupportedOperationException(); }
 
+    public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter,
+            Confirmer confirmer, AssetHandler assetHandler, SourceProvider sourceProvider,
+            ConfigProvider configProvider, Environment environment) { throw new UnsupportedOperationException(); }
+
     public GameProvider gameProvider() { throw new UnsupportedOperationException(); }
 
     public CommandRunner commandRunner() { throw new UnsupportedOperationException(); }
@@ -21,6 +25,9 @@ public final class Host {
     public AssetHandler assetHandler() { throw new UnsupportedOperationException(); }
 
     public SourceProvider sourceProvider() { throw new UnsupportedOperationException(); }
+
+    /** Null when the host stores no configuration. */
+    public ConfigProvider configProvider() { throw new UnsupportedOperationException(); }
 
     public Environment environment() { throw new UnsupportedOperationException(); }
 }

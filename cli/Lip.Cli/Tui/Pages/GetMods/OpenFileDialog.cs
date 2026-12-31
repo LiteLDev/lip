@@ -129,7 +129,7 @@ public sealed class OpenFileDialog : Dialog {
     LipWorkspace client = context.Client;
     context.RunOperation(
         title,
-        async ct => await (await client.OpenEngineAsync(ct)).GameAsync(ct),
+        async ct => await client.OpenEngine().GameAsync(ct),
         game => {
           if (game is null) {
             context.Confirm(
@@ -147,9 +147,8 @@ public sealed class OpenFileDialog : Dialog {
 
                 LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
                 try {
-                  bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
                   await run.Engine.InstallAsync(
-                      [package], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+                      [package], new OperationOptions(), run.Token);
                   return PlanOutcome.Empty;
                 }
                 finally {

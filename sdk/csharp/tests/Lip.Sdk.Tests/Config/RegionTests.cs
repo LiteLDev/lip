@@ -8,8 +8,10 @@ public class RegionTests {
   [Theory]
   [InlineData("Asia/Shanghai", true)]
   [InlineData("ASIA/URUMQI", true)]
+  [InlineData("PRC", true)]
   [InlineData("China Standard Time", true)]
   [InlineData(" Asia/Shanghai", false)]
+  [InlineData("Asia/Hong_Kong", false)]
   [InlineData("Asia/Taipei", false)]
   [InlineData(null, false)]
   public void IsMainlandChinaTimeZone(string? timeZone, bool expected) =>
@@ -23,6 +25,9 @@ public class RegionTests {
   [InlineData("zh_CN@calendar=chinese", true)]
   [InlineData("zh-Hans", false)]
   [InlineData("zh_TW", false)]
+  [InlineData("zh-HK", false)]
+  [InlineData("C", false)]
+  [InlineData("", false)]
   [InlineData("CN", false)]
   [InlineData(null, false)]
   public void LocaleSaysMainlandChina(string? locale, bool expected) =>

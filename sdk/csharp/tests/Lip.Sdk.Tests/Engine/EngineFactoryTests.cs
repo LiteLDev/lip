@@ -48,7 +48,7 @@ public sealed class EngineFactoryTests : IDisposable {
       AssetHandler: assetHandler,
       SourceProvider: sourceProvider);
 
-  private sealed class InstalledGame : IGameProvider {
+  internal sealed class InstalledGame : IGameProvider {
     public Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken) =>
         Task.FromResult<GameVersion?>(Game);
 

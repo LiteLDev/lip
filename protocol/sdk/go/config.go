@@ -1,8 +1,9 @@
 // The declarations of the lip SDK for Go. What they do is defined by
 // protocol/lip-sdk.3.scd.
 
-// Package config reads and writes user and workspace configuration files,
-// evaluates GitHub proxy settings and checks mainland China region rules.
+// Package config reads and changes the user and workspace configuration that the
+// host stores, evaluates GitHub proxy settings and checks mainland China region
+// rules.
 package config // import "github.com/LiteLDev/lip/sdk/go/config"
 
 import (
@@ -35,13 +36,14 @@ type Setting struct {
 	Value *string `json:"value,omitempty"`
 }
 
-// ConfigStore reads and writes configuration files of the two scopes.
+// ConfigStore reads and changes the configuration of the two scopes, which the
+// host stores.
 type ConfigStore struct {
 	// contains filtered or unexported fields
 }
 
-// Open opens the configuration store using host's config directory and an
-// optional workspace path (nil when workspace scope is not used).
+// Open opens the configuration that h.ConfigProvider stores, with an optional
+// workspace path (nil when workspace scope is not used).
 func Open(h host.Host, workspace *string) *ConfigStore { panic("stub") }
 
 // Get returns the value of key in scope, or nil when unset without a default.
@@ -52,10 +54,10 @@ func (s *ConfigStore) Get(ctx context.Context, scope Scope, key string) (*string
 // List returns all keys and values of scope.
 func (s *ConfigStore) List(ctx context.Context, scope Scope) ([]Setting, error) { panic("stub") }
 
-// Set writes key = value in scope atomically.
+// Set gives key a value in scope.
 func (s *ConfigStore) Set(ctx context.Context, scope Scope, key, value string) error { panic("stub") }
 
-// Delete removes key from scope atomically.
+// Delete removes key from scope.
 func (s *ConfigStore) Delete(ctx context.Context, scope Scope, key string) error { panic("stub") }
 
 // NormalizeGithubProxy validates and normalizes a github_proxy value; fails

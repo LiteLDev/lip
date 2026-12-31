@@ -38,6 +38,7 @@ import (
 // engineOpts configure an Engine internally.
 type engineOpts struct {
 	GithubProxy        string
+	GithubProxyGiven   bool // GithubProxy wins over the configuration
 	HTTPClient         *http.Client
 	Side               string
 	Platform           string
@@ -49,6 +50,7 @@ type engineOpts struct {
 	Confirmer          host.Confirmer
 	AssetHandler       host.AssetHandler
 	SourceProvider     host.SourceProvider
+	Config             host.ConfigProvider
 	Env                host.Environment
 }
 
@@ -136,20 +138,25 @@ func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 		levimc: &levimcClient{client: client},
 		state:  &engineState{},
 	}
-	e.git = &remoteGit{
+	e.git = e.newRemoteGit()
+	return e
+}
+
+func (e *Engine) newRemoteGit() *remoteGit {
+	appName := e.appName()
+	return &remoteGit{
 		client: &gitproto.RemoteClient{
-			HTTP:        client,
-			GithubProxy: opts.GithubProxy,
-			TempDir:     cacheDir,
+			HTTP:        e.client,
+			GithubProxy: e.opts.GithubProxy,
+			TempDir:     dirs.CacheDir(e.env),
 			Objects:     gitproto.SharedObjects,
 			Shared:      true,
 			UserAgent:   "git/2.0 (" + appName + ")",
 			AppName:     appName,
 		},
-		rep: rep,
+		rep: e.rep,
 		ids: e.barID,
 	}
-	return e
 }
 
 func (e *Engine) barID() string {
@@ -292,7 +299,9 @@ type OperationOptions struct {
 // Install installs requests (protocol/lip-install.1.scd).
 func (e *Engine) Install(ctx context.Context, requests []string, options OperationOptions) error {
 	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, noDependencies: options.NoDependencies}
-	return toLipError(e.installOp(ctx, requests, op))
+	return toLipError(e.configured(ctx, op, func(e *Engine, op operation) error {
+		return e.installOp(ctx, requests, op)
+	}))
 }
 
 func (e *Engine) installOp(ctx context.Context, packages []string, op operation) error {
@@ -382,7 +391,9 @@ func (e *Engine) installLocked(ctx context.Context, packages []string, op operat
 func (e *Engine) Uninstall(ctx context.Context, requests []string, options OperationOptions) error {
 	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts,
 		noDependencies: options.NoDependencies, uninstall: true}
-	return toLipError(e.uninstallOp(ctx, requests, op))
+	return toLipError(e.configured(ctx, op, func(e *Engine, op operation) error {
+		return e.uninstallOp(ctx, requests, op)
+	}))
 }
 
 func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operation) error {
@@ -485,7 +496,9 @@ func (e *Engine) uninstallLocked(ctx context.Context, packages []string, op oper
 // is empty (protocol/lip-update.1.scd).
 func (e *Engine) Update(ctx context.Context, requests []string, options OperationOptions) error {
 	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts}
-	return toLipError(e.updateOp(ctx, requests, op))
+	return toLipError(e.configured(ctx, op, func(e *Engine, op operation) error {
+		return e.updateOp(ctx, requests, op)
+	}))
 }
 
 func (e *Engine) updateOp(ctx context.Context, packages []string, op operation) error {

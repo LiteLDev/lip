@@ -8,11 +8,11 @@ import java.util.Map;
 
 import okhttp3.OkHttpClient;
 
-/** An Environment of a test host: a time zone, locales, a config and a cache directory, variables and a transport. */
+/** An Environment of a test host: a time zone, locales, a cache directory, variables and a transport. */
 public final class TestEnvironment implements Environment {
     private final String timeZone;
     private final List<String> locales;
-    private File configDir, cacheDir;
+    private File cacheDir;
     private Map<String, String> env = Collections.emptyMap();
     private OkHttpClient transport;
 
@@ -21,9 +21,8 @@ public final class TestEnvironment implements Environment {
         this.locales = locales;
     }
 
-    /** This environment with these directories. */
-    public TestEnvironment dirs(File configDir, File cacheDir) {
-        this.configDir = configDir;
+    /** This environment with this cache directory. */
+    public TestEnvironment cache(File cacheDir) {
         this.cacheDir = cacheDir;
         return this;
     }
@@ -53,11 +52,6 @@ public final class TestEnvironment implements Environment {
     @Override
     public String platform() {
         return "linux-x64";
-    }
-
-    @Override
-    public File configDir() {
-        return configDir;
     }
 
     @Override

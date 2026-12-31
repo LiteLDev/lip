@@ -1,4 +1,3 @@
-using System.IO.Abstractions;
 using Flurl;
 using Flurl.Http;
 using Lip.Sdk.Host;
@@ -17,18 +16,11 @@ public static class Config {
 
   public const string GithubProxy = "github_proxy";
 
-  /// Opens the configuration store for user and workspace scopes; workspace may be null when the
+  /// Opens the configuration that host.ConfigProvider stores; workspace may be null when the
   /// workspace scope is not used.
   public static ConfigStore Open(HostServices host, string? workspace = null) {
     ArgumentNullException.ThrowIfNull(host);
-    ArgumentNullException.ThrowIfNull(host.Environment);
-    return new ConfigStore(
-        SdkTestHooks.FileSystemFor(host.Environment),
-        new ReporterUserInteraction(host.Reporter),
-        workspace is null ? null : () => workspace,
-        host.Environment.ConfigDir,
-        () => IsMainlandChina(host.Environment.TimeZone, host.Environment.Locales),
-        hasWorkspace: workspace is not null);
+    return new ConfigStore(host.ConfigProvider, host.Reporter, workspace);
   }
 
   /// Validates and normalizes a github_proxy value; throws LipException

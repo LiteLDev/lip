@@ -163,7 +163,7 @@ public sealed partial class App {
     PlanOutcome? planned = null;
     RunOperation($"{CommonText.Preview} · {title}", async token => {
       RequireStopped();
-      sharedEngine = await client.CreateFreshEngineAsync(token);
+      sharedEngine = client.CreateFreshEngine();
       planned = await operation(new OperationRun(sharedEngine, DryRun: true, AcceptEula: false, token));
     }, plan => {
       List<StyledLine> lines = [.. plan.Log.Select(PlanLine)];
@@ -196,7 +196,7 @@ public sealed partial class App {
       void Run(bool acceptEula) =>
           RunOperation(title, async token => {
             RequireStopped();
-            Engine engine = sharedEngine ?? await client.CreateFreshEngineAsync(token);
+            Engine engine = sharedEngine ?? client.CreateFreshEngine();
             await operation(new OperationRun(engine, DryRun: false, acceptEula, token));
           }, result => {
             WorkspaceChanged();

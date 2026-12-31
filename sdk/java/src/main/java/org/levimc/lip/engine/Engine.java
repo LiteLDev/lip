@@ -2,6 +2,9 @@ package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
+import org.levimc.lip.config.Config;
+import org.levimc.lip.config.Scope;
+import org.levimc.lip.config.Setting;
 import org.levimc.lip.host.AdoptedContent;
 import org.levimc.lip.host.ArchiveReader;
 import org.levimc.lip.host.AssetHandler;
@@ -19,7 +22,9 @@ import org.levimc.lip.host.Reporter;
 import org.levimc.lip.host.SourceProvider;
 import org.levimc.lip.host.UnownedScanRequest;
 import org.levimc.lip.internal.ClientVersionsCore;
+import org.levimc.lip.internal.GithubProxyCore;
 import org.levimc.lip.internal.HostInternals;
+import org.levimc.lip.internal.RegionCore;
 import org.levimc.lip.internal.SemVerCore;
 import org.levimc.lip.internal.SourceChecks;
 import org.levimc.lip.internal.VersionsInternal;
@@ -61,9 +66,9 @@ public final class Engine implements Closeable {
     enum Action { INSTALL, UPDATE, UNINSTALL }
 
     private final File root;
-    private final Config config;
+    private final Cache cache;
     private final OkHttpClient client;
-    private final String devicePlatform, defaultGithubProxy;
+    private final String devicePlatform, githubProxy;
     private final Host host;
     private List<String> protectedDirs;
     private String side = SIDE;
@@ -81,17 +86,17 @@ public final class Engine implements Closeable {
     private volatile long plannedAt;
     private static final long PLANNED_TAGS_NANOS = 60L * 1000000000L;
 
-    Engine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy) {
-        this(workspace, config, client, devicePlatform, defaultGithubProxy, Collections.<String>emptyList(), null);
+    Engine(File workspace, Cache cache, OkHttpClient client, String devicePlatform, String githubProxy) {
+        this(workspace, cache, client, devicePlatform, githubProxy, Collections.<String>emptyList(), null);
     }
 
-    Engine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy,
+    Engine(File workspace, Cache cache, OkHttpClient client, String devicePlatform, String githubProxy,
            List<String> protectedDirs, Host host) {
         this.root = workspace;
-        this.config = config;
+        this.cache = cache;
         this.client = client;
         this.devicePlatform = devicePlatform;
-        this.defaultGithubProxy = defaultGithubProxy;
+        this.githubProxy = githubProxy;
         this.protectedDirs = protectedDirs == null ? Collections.<String>emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(protectedDirs));
         this.host = host;
@@ -102,10 +107,9 @@ public final class Engine implements Closeable {
     }
 
     File workspaceRoot() { return root; }
-    Config config() { return config; }
+    Cache cache() { return cache; }
     OkHttpClient httpClient() { return client; }
     String devicePlatform() { return devicePlatform; }
-    String defaultGithubProxy() { return defaultGithubProxy; }
     List<String> protectedDirs() { return protectedDirs; }
     boolean isLegacyRoleVariants() { return legacyRoleVariants; }
     GameProvider gameProvider() { return gameProvider; }
@@ -209,7 +213,7 @@ public final class Engine implements Closeable {
         return Journal.exists(root);
     }
 
-    Plan plan(Action action, List<String> args, OperationOptions options, Cancel cancel) throws PackageException {
+    Plan plan(Action action, List<String> args, OperationOptions options, Cancel cancel) throws LipException {
         Reporter reporter = this.reporter;
         OperationOptions o = new OperationOptions(true, options.ignoreScripts(), options.noDependencies());
         return run(action, args, o, cancel, reporter, true);
@@ -223,7 +227,7 @@ public final class Engine implements Closeable {
         installWithPlan(requests, options, cancel);
     }
 
-    Plan installWithPlan(List<String> sources, OperationOptions options, Cancel cancel) throws PackageException {
+    Plan installWithPlan(List<String> sources, OperationOptions options, Cancel cancel) throws LipException {
         Reporter reporter = this.reporter;
         return run(Action.INSTALL, sources, options == null ? new OperationOptions(false, false, false) : options, cancel, reporter, false);
     }
@@ -232,7 +236,7 @@ public final class Engine implements Closeable {
         updateWithPlan(requests, options, cancel);
     }
 
-    Plan updateWithPlan(List<String> sources, OperationOptions options, Cancel cancel) throws PackageException {
+    Plan updateWithPlan(List<String> sources, OperationOptions options, Cancel cancel) throws LipException {
         Reporter reporter = this.reporter;
         return run(Action.UPDATE, sources, options == null ? new OperationOptions(false, false, false) : options, cancel, reporter, false);
     }
@@ -241,7 +245,7 @@ public final class Engine implements Closeable {
         uninstallWithPlan(requests, options, cancel);
     }
 
-    Plan uninstallWithPlan(List<String> identities, OperationOptions options, Cancel cancel) throws PackageException {
+    Plan uninstallWithPlan(List<String> identities, OperationOptions options, Cancel cancel) throws LipException {
         Reporter reporter = this.reporter;
         return run(Action.UNINSTALL, identities, options == null ? new OperationOptions(false, false, false) : options, cancel, reporter, false);
     }
@@ -268,7 +272,7 @@ public final class Engine implements Closeable {
         PackageException.checkCancel(cancel);
         Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 0, 0, false);
         try {
-            config.cacheClean();
+            cache.clean();
         } catch (PackageException | RuntimeException e) {
             Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 0, 0, true);
             throw e;
@@ -278,7 +282,7 @@ public final class Engine implements Closeable {
 
     public long cacheSize(Cancel cancel) throws LipException {
         PackageException.checkCancel(cancel);
-        return config.cacheSize();
+        return cache.size();
     }
 
     public void recover(Cancel cancel) throws LipException {
@@ -864,12 +868,41 @@ public final class Engine implements Closeable {
         }
     }
 
+    /** What the user configuration says of one operation (lip-sdk(3), "Configuration of an operation"). */
+    static final class Configured {
+        final String githubProxy;
+        final OperationOptions options;
+
+        private Configured(String githubProxy, OperationOptions options) {
+            this.githubProxy = githubProxy;
+            this.options = options;
+        }
+    }
+
+    /** Applies the user configuration at the start of an operation to its options. */
+    Configured configured(OperationOptions options, Cancel cancel) throws LipException {
+        if (host == null || host.configProvider() == null) return new Configured(githubProxy, options);
+        Map<String, String> settings = new HashMap<>();
+        for (Setting s : Config.open(host, null).list(Scope.USER, cancel)) settings.put(s.key(), s.value());
+        if ("false".equals(settings.get(Config.RUN_HOOKS))) {
+            options = new OperationOptions(options.dryRun(), true, options.noDependencies());
+        }
+        String proxy = githubProxy;
+        if (proxy == null) {
+            String value = settings.get(Config.GITHUB_PROXY);
+            proxy = GithubProxyCore.effective(value, value != null, () -> RegionCore.isMainlandChina(host.environment()));
+        }
+        return new Configured(proxy, options);
+    }
+
     private Plan run(Action op, List<String> args, OperationOptions options, Cancel cancel, Reporter listener,
-                     boolean planOnly) throws PackageException {
+                     boolean planOnly) throws LipException {
         PackageException.checkCancel(cancel);
         boolean dryRun = planOnly || options.dryRun();
-        return Operation.<Plan, PackageException>run(this, cancel, listener, dryRun, planOnly, op != Action.UNINSTALL,
-                (http, reports, journal, preparing) -> carryOut(op, args, options, cancel, reports, planOnly, http, journal, preparing));
+        Configured configured = configured(options, cancel);
+        return Operation.<Plan, PackageException>run(this, configured.githubProxy, cancel, listener, dryRun, planOnly,
+                op != Action.UNINSTALL,
+                (http, reports, journal, preparing) -> carryOut(op, args, configured.options, cancel, reports, planOnly, http, journal, preparing));
     }
 
     private Plan carryOut(Action op, List<String> args, OperationOptions options, Cancel cancel, Reporter listener,
@@ -1064,7 +1097,7 @@ public final class Engine implements Closeable {
         for (String n : names) {
             File f = new File(dir, n);
             if (n.startsWith(".") || recorded.contains(canonical(f))) continue;
-            if (!Config.delete(f)) listener.warning("Cannot delete " + f);
+            if (!Cache.delete(f)) listener.warning("Cannot delete " + f);
         }
         String[] left = dir.list();
         if (left != null && left.length == 0 && !dir.delete()) listener.warning("Cannot delete " + dir);

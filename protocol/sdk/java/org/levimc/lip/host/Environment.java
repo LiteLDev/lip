@@ -15,8 +15,6 @@ public interface Environment {
 
     String platform();
 
-    File configDir();
-
     File cacheDir();
 
     File dataDir();

@@ -434,9 +434,8 @@ public sealed class WorkspaceListView {
 
           LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
           try {
-            bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
             await run.Engine.InstallAsync(
-                [modpack], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+                [modpack], new OperationOptions(), run.Token);
             return PlanOutcome.Empty;
           }
           finally {

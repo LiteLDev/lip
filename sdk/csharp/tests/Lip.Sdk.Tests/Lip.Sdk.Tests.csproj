@@ -18,6 +18,7 @@
     <None Include="..\..\..\..\tests\sdk\conformance\versions\game.json" Link="conformance\versions\game.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\deeplink\cases.json" Link="conformance\deeplink\cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\package-id\cases.json" Link="conformance\package-id\cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\config\cases.json" Link="conformance\config\cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\sdk\errors.json" Link="conformance\sdk\errors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\sdk\progress.json" Link="conformance\sdk\progress.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\engine\uninstall.json" Link="conformance\engine\uninstall.json" CopyToOutputDirectory="PreserveNewest" />

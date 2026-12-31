@@ -42,7 +42,6 @@ public class EngineSetupTest {
 
     private TestHttps server;
     private File ws;
-    private File configDir;
     private File cacheDir;
     private TestGame game;
     private final List<String> gameAsks = new ArrayList<>();
@@ -55,7 +54,6 @@ public class EngineSetupTest {
         assumeTrue(TestHttps.hasGit());
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
-        configDir = tmp.newFolder("config");
         cacheDir = new File(tmp.getRoot(), "cache");
         game = TestGame.installable(null);
 
@@ -130,7 +128,7 @@ public class EngineSetupTest {
         };
         Reporter reporter = TestReporter.to(new ArrayList<>());
         Host host = new Host(game, TestCommands.SH, reporter, confirmer,
-                new TestHostEnvironment(configDir, cacheDir, server.client));
+                new TestHostEnvironment(cacheDir, server.client));
         return EngineFactory.open(ws, new EngineOptions("server", "win-x64", null, false, null), host);
     }
 

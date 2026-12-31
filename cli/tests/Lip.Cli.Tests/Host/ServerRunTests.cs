@@ -50,7 +50,8 @@ public class ServerRunTests : IDisposable {
         Invocation.Current.Environment,
         CommandRunner: new CommandRunner(),
         Reporter: new UserInteractionReporter(_ui.Object),
-        Confirmer: new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root));
+        Confirmer: new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root),
+        ConfigProvider: new TomlConfigProvider(_fs, _ui.Object, LipDirectories.Config));
     _client = new LipWorkspace(_fs, _ui.Object, host, _root);
   }
 

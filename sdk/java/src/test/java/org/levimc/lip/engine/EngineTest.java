@@ -1,6 +1,7 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.levimc.lip.host.Confirmer;
 import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.host.HookConfirmation;
@@ -45,7 +46,7 @@ public class EngineTest {
         assumeTrue(TestHttps.hasGit());
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
-        engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
+        engine = new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")), server.client,
                 "android-arm64", null).commandRunner(TestCommands.SH);
     }
 
@@ -83,15 +84,15 @@ public class EngineTest {
         return b.append("] }]\n").toString();
     }
 
-    private Engine.Plan install(String... s) throws PackageException {
+    private Engine.Plan install(String... s) throws LipException {
         return engine.reporter(listener).installWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
-    private Engine.Plan update(String... s) throws PackageException {
+    private Engine.Plan update(String... s) throws LipException {
         return engine.reporter(listener).updateWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
-    private Engine.Plan uninstall(String... s) throws PackageException {
+    private Engine.Plan uninstall(String... s) throws LipException {
         return engine.reporter(listener).uninstallWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
@@ -209,7 +210,7 @@ public class EngineTest {
     @Test
     public void theGameOfTheInstanceSatisfiesTheClientGameWhichIsNeverFetched() throws Exception {
         // lip-package(7), "The client game": a virtual package; the instance's game must satisfy the range.
-        Engine game = TestGame.on(new Engine(ws, new Config(tmp.newFolder("c-game"), new File(tmp.getRoot(), "cache")),
+        Engine game = TestGame.on(new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")),
                 server.client, "android-arm64", null), "1.21.132.1");
         String mod = local("g", "example.com/p/game-mod", "1.0.0", "deps = { \"github.com/litelDev/Minecraft\" = \">=1.21.130 <1.22.0\" }\n"
                 + self("g.txt", "g.txt"), "g.txt", "g");
@@ -221,7 +222,7 @@ public class EngineTest {
         String patch = local("p", "example.com/p/patch-mod", "1.0.0", "deps = { \"github.com/LiteLDev/minecraft\" = \"1.21.132-patch.1\" }\n");
         game.reporter(listener).install(Collections.singletonList(patch), new OperationOptions(false, false, false), new Cancel());
 
-        Engine old = TestGame.on(new Engine(tmp.newFolder("ws-old"), new Config(tmp.newFolder("c-old"), new File(tmp.getRoot(), "cache")),
+        Engine old = TestGame.on(new Engine(tmp.newFolder("ws-old"), new Cache(new File(tmp.getRoot(), "cache")),
                 server.client, "android-arm64", null), "1.21.120.2");
         // The host is asked for another game, which this one cannot install.
         PackageException e = failure(PackageException.Kind.GAME_VERSION_UNSUPPORTED,

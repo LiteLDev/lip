@@ -24,7 +24,7 @@ public class ListCommand(LipWorkspace workspace, CommandOutput output)
 
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    Engine engine = _workspace.OpenEngine();
     InstalledList packages = await engine.ListAsync(cancellationToken);
 
     if (settings.Json) {

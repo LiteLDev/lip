@@ -9,7 +9,7 @@
 //	versions     SemVer versions, ranges and game versions
 //	sources      directory archives, ZIP archives and git repositories
 //	packagefile  lip.toml, state.json, init and migrate
-//	config       config.toml of both scopes, GitHub proxy and mainland China rule
+//	config       configuration of both scopes, GitHub proxy and mainland China rule
 //	host         host interfaces (GameProvider, CommandRunner, Reporter, Confirmer, AssetHandler, SourceProvider, Environment)
 //	engine       workspace operations (install, update, uninstall, setup, list)
 package lip // import "github.com/LiteLDev/lip/sdk/go"

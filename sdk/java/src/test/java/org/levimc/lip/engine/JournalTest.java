@@ -32,7 +32,7 @@ public class JournalTest {
     @Before
     public void setUp() throws Exception {
         ws = tmp.newFolder("ws");
-        engine = new Engine(ws, new Config(tmp.newFolder("config"), tmp.newFolder("cache")), new OkHttpClient(), "android-arm64", null);
+        engine = new Engine(ws, new Cache(tmp.newFolder("cache")), new OkHttpClient(), "android-arm64", null);
         write("keep.txt", "old");
         write("gone.txt", "g");
         write("dir/x.txt", "x");

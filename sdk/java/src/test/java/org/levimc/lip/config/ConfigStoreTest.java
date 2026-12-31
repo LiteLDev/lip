@@ -1,8 +1,8 @@
 package org.levimc.lip.config;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -11,218 +11,178 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.levimc.lip.internal.GithubProxyCore;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.Conformance;
+import org.levimc.lip.LipException;
+import org.levimc.lip.host.ConfigProvider;
+import org.levimc.lip.host.Host;
+import org.levimc.lip.host.MemoryConfig;
+import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.Reporter;
+import org.levimc.lip.host.TestEnvironment;
 
-/** config.toml(5) and lip-compatibility(7), "liprc.json", with the cases of sdk/go/config. */
+/** The configuration that the host stores (lip-sdk(3), "config"; config.toml(5)). */
 public class ConfigStoreTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private final List<ConfigException> ignored = new ArrayList<>();
+    private static final class Warnings implements Reporter {
+        final List<String> list = new ArrayList<>();
 
-    private ConfigStore store(File dir) throws Exception {
-        return new ConfigStore(dir, tmp.newFolder()).inMainlandChina(() -> false).onIgnored(ignored::add);
+        @Override public void info(String message) { }
+        @Override public void success(String message) { }
+        @Override public void warning(String message) { list.add(message); }
+        @Override public void error(String message) { }
+        @Override public void progress(Progress progress) { }
     }
 
-    private static void write(File f, String text) throws Exception {
-        f.getParentFile().mkdirs();
-        Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    private static Host host(ConfigProvider provider, Reporter reporter) {
+        return new Host(null, null, reporter, null, null, null, provider,
+                new TestEnvironment("UTC", Collections.<String>emptyList()));
     }
 
-    private static String read(File f) throws Exception {
-        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-    }
-
-    @Test
-    public void missingFilesGiveTheDefaults() throws Exception {
-        File dir = new File(tmp.getRoot(), "config");
-        ConfigStore s = store(dir);
-        List<Setting> list = s.list(Scope.USER);
-        assertEquals(Arrays.asList("github_proxy", "language", "run_hooks"), ConfigStore.keys(Scope.USER));
-        assertNull(list.get(0).value());
-        assertNull(list.get(1).value());
-        assertEquals("true", list.get(2).value());
-        assertEquals(ConfigStore.RESTART_NEVER, s.restart());
-        assertTrue(s.runHooks());
-        assertNull(s.githubProxy());
-        assertEquals("", s.effectiveGithubProxy());
-        assertTrue(ignored.isEmpty());
-        assertFalse("reading created the config directory", dir.exists());
-    }
-
-    @Test
-    public void setWritesTheFileWithoutDefaults() throws Exception {
-        File dir = new File(tmp.getRoot(), "config");
-        ConfigStore s = store(dir);
-        s.set(Scope.USER, ConfigStore.GITHUB_PROXY, "https://proxy.example/");
-        s.set(Scope.USER, ConfigStore.RUN_HOOKS, "false");
-        s.set(Scope.USER, ConfigStore.LANGUAGE, "zh-Hans");
-        File path = new File(dir, ConfigStore.FILE_NAME);
-        assertEquals("format = 4\ngithub_proxy = \"https://proxy.example/\"\nlanguage = \"zh-Hans\"\nrun_hooks = false\n", read(path));
-        assertFalse(s.runHooks());
-        assertEquals("zh-Hans", s.language());
-        s.set(Scope.USER, ConfigStore.RUN_HOOKS, "true");
-        s.delete(Scope.USER, ConfigStore.LANGUAGE);
-        assertEquals("format = 4\ngithub_proxy = \"https://proxy.example/\"\n", read(path));
-        assertEquals("https://proxy.example/", s.githubProxy());
-        assertEquals(1, dir.list().length);
-    }
-
-    @Test
-    public void emptyGithubProxyIsConfigured() throws Exception {
-        File dir = new File(tmp.getRoot(), "config");
-        ConfigStore s = store(dir).inMainlandChina(() -> true);
-        assertEquals(GithubProxyCore.AUTOMATIC, s.effectiveGithubProxy());
-        s.set(Scope.USER, ConfigStore.GITHUB_PROXY, "");
-        assertEquals("", s.githubProxy());
-        assertEquals("", s.effectiveGithubProxy());
-        assertEquals("format = 4\ngithub_proxy = \"\"\n", read(new File(dir, ConfigStore.FILE_NAME)));
-    }
-
-    @Test
-    public void invalidKeysAndValuesChangeNothing() throws Exception {
-        File dir = new File(tmp.getRoot(), "config");
-        ConfigStore s = store(dir);
-        try {
-            s.set(Scope.USER, ConfigStore.RESTART, ConfigStore.RESTART_ON_FAILURE);
-            fail();
-        } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.KEY, e.kind());
-            assertTrue(e.getMessage(), e.getMessage().contains("restart is a key of the workspace configuration"));
+    private static Map<String, String> values(JsonElement values) {
+        Map<String, String> out = new TreeMap<>();
+        for (Map.Entry<String, JsonElement> e : values.getAsJsonObject().entrySet()) {
+            out.put(e.getKey(), e.getValue().isJsonNull() ? null : e.getValue().getAsString());
         }
-        try {
-            s.delete(Scope.WORKSPACE, "nope");
-            fail();
-        } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.KEY, e.kind());
-            assertTrue(e.getMessage(), e.getMessage().contains("whose only key is restart"));
-        }
-        String[][] bad = {{ConfigStore.GITHUB_PROXY, "example.com"}, {ConfigStore.LANGUAGE, "fr"}, {ConfigStore.RUN_HOOKS, "yes"}};
-        for (String[] b : bad) {
+        return out;
+    }
+
+    private static String text(JsonObject o, String key) {
+        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : null;
+    }
+
+    // REQ-CFG-001, REQ-CFG-002, REQ-CFG-003, REQ-CFG-004, INV-SDK-001: the shared cases.
+    @Test
+    public void sharedCases() throws Exception {
+        int count = 0;
+        for (JsonElement element : Conformance.json("config/cases.json").getAsJsonObject().getAsJsonArray("store")) {
+            JsonObject c = element.getAsJsonObject();
+            String what = text(c, "description");
+            count++;
+            File ws = tmp.newFolder();
+            MemoryConfig provider = null;
+            if (!c.get("stored").isJsonNull()) {
+                provider = new MemoryConfig();
+                provider.user.putAll(values(c.getAsJsonObject("stored").get("user")));
+                provider.workspace.putAll(values(c.getAsJsonObject("stored").get("workspace")));
+            }
+            Warnings warnings = new Warnings();
+            // A path that is not normalized: the provider is given the absolute path of the workspace.
+            File given = new File(ws, "../" + ws.getName());
+            ConfigStore store = Config.open(host(provider, warnings), c.has("noWorkspace") ? null : given);
+            Scope scope = text(c, "scope").equals("workspace") ? Scope.WORKSPACE : Scope.USER;
+            String key = text(c, "key"), error = null;
             try {
-                s.set(Scope.USER, b[0], b[1]);
-                fail(b[0]);
-            } catch (ConfigException e) {
-                assertEquals(ConfigException.Kind.VALUE, e.kind());
-                assertEquals(b[0], e.key());
+                switch (text(c, "operation")) {
+                    case "get":
+                        assertEquals(what, text(c, "result"), store.get(scope, key, null));
+                        break;
+                    case "list":
+                        Map<String, String> listed = new TreeMap<>();
+                        for (Setting s : store.list(scope, null)) listed.put(s.key(), s.value());
+                        assertEquals(what, values(c.get("result")), listed);
+                        break;
+                    case "set":
+                        store.set(scope, key, text(c, "value"), null);
+                        break;
+                    case "delete":
+                        store.delete(scope, key, null);
+                        break;
+                    default:
+                        fail(what);
+                }
+            } catch (LipException e) {
+                error = e.code();
+            }
+            assertEquals(what, text(c, "error"), error);
+
+            List<String> keys = new ArrayList<>();
+            if (c.has("warnings")) for (JsonElement k : c.getAsJsonArray("warnings")) keys.add(k.getAsString());
+            assertEquals(what + ": " + warnings.list, keys.size(), warnings.list.size());
+            for (int i = 0; i < keys.size(); i++) {
+                assertTrue(what, warnings.list.get(i).contains(keys.get(i)));
+                String stored = scope == Scope.USER ? provider.user.get(keys.get(i)) : provider.workspace.get(keys.get(i));
+                assertTrue(what, !warnings.list.get(i).contains("'" + stored + "'"));
+            }
+            if (provider != null) {
+                JsonObject after = c.getAsJsonObject(c.has("after") ? "after" : "stored");
+                assertEquals(what, values(after.get("user")), provider.user);
+                assertEquals(what, values(after.get("workspace")), provider.workspace);
+                String of = scope == Scope.USER ? " user" : " " + ws.getAbsolutePath();
+                if (error != null) assertTrue(what + ": " + provider.calls, provider.calls.isEmpty());
+                for (String call : provider.calls) assertTrue(what + ": " + call, call.contains(of));
+            }
+            assertArrayEquals(what, new String[0], ws.list());
+        }
+        assertTrue(count >= 29);
+    }
+
+    // REQ-CFG-001: the configuration file of lip in the workspace says nothing to the SDK.
+    @Test
+    public void configurationFilesAreNotRead() throws Exception {
+        File ws = tmp.newFolder();
+        File file = new File(ws, ".lip/config.toml");
+        assertTrue(file.getParentFile().mkdir());
+        byte[] text = "format = 4\nrestart = \"on-failure\"\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(file.toPath(), text);
+        ConfigStore store = Config.open(host(new MemoryConfig(), null), ws);
+        assertEquals("never", store.get(Scope.WORKSPACE, Config.RESTART, null));
+        store.set(Scope.WORKSPACE, Config.RESTART, "never", null);
+        assertArrayEquals(text, Files.readAllBytes(file.toPath()));
+    }
+
+    private interface Operation {
+        void run() throws LipException;
+    }
+
+    private static List<Operation> operations(ConfigStore store, Cancel cancel) {
+        return Arrays.asList(
+                () -> store.get(Scope.USER, Config.LANGUAGE, cancel),
+                () -> store.list(Scope.USER, cancel),
+                () -> store.set(Scope.USER, Config.LANGUAGE, "en", cancel),
+                () -> store.delete(Scope.USER, Config.LANGUAGE, cancel));
+    }
+
+    // REQ-CFG-007: the error of the host reaches the caller.
+    @Test
+    public void failureOfTheProvider() {
+        MemoryConfig provider = new MemoryConfig();
+        provider.failure = new LipException("ERR_HOST_CONFIG", "no settings");
+        for (Operation operation : operations(Config.open(host(provider, null), null), null)) {
+            try {
+                operation.run();
+                fail();
+            } catch (LipException e) {
+                assertSame(provider.failure, e);
             }
         }
-        try {
-            s.get(Scope.USER, "format");
-            fail();
-        } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.KEY, e.kind());
+    }
+
+    @Test
+    public void aCancelledOperationCallsNoProvider() {
+        MemoryConfig provider = new MemoryConfig();
+        Cancel cancel = new Cancel();
+        cancel.cancel();
+        for (Operation operation : operations(Config.open(host(provider, null), null), cancel)) {
+            try {
+                operation.run();
+                fail();
+            } catch (LipException e) {
+                assertEquals("ERR_PKG_TASK_CANCELLED", e.code());
+            }
         }
-        assertFalse("an invalid change wrote a file", dir.exists());
-    }
-
-    @Test
-    public void invalidFileIsIgnoredAndRewritten() throws Exception {
-        for (String text : new String[] {"this is not TOML", "github_proxy = \"https://p.example/\"\n", "format = 3\n",
-                "format = 4\nrun_hooks = \"false\"\n", "format = 4\nlanguage = \"fr\"\n",
-                "format = 4\ngithub_proxy = \"https://p.example/\"\nlanguage = 1\n", "format = 4\ngithub_proxy = \"not a uri\"\n"}) {
-            ignored.clear();
-            File dir = tmp.newFolder();
-            ConfigStore s = store(dir);
-            File path = new File(dir, ConfigStore.FILE_NAME);
-            write(path, text);
-            List<Setting> list = s.list(Scope.USER);
-            assertFalse(text, list.get(0).value() != null || list.get(1).value() != null);
-            assertEquals(text, "true", list.get(2).value());
-            assertEquals(text, 1, ignored.size());
-            assertEquals(ConfigException.Kind.FILE, ignored.get(0).kind());
-            assertEquals(path.getPath(), ignored.get(0).path());
-            s.set(Scope.USER, ConfigStore.LANGUAGE, "en");
-            assertEquals(text, "format = 4\nlanguage = \"en\"\n", read(path));
-        }
-    }
-
-    @Test
-    public void otherKeysAreIgnored() throws Exception {
-        File dir = tmp.newFolder();
-        ConfigStore s = store(dir);
-        write(new File(dir, ConfigStore.FILE_NAME), "format = 4\nrestart = 12\n[x]\ny = 1\n");
-        assertNull(s.language());
-        assertTrue(ignored.isEmpty());
-    }
-
-    @Test
-    public void workspaceConfiguration() throws Exception {
-        File dir = new File(tmp.getRoot(), "config"), ws = tmp.newFolder("ws");
-        ConfigStore s = new ConfigStore(dir, ws);
-        s.set(Scope.WORKSPACE, ConfigStore.RESTART, ConfigStore.RESTART_ON_FAILURE);
-        File path = new File(ws, ".lip/" + ConfigStore.FILE_NAME);
-        assertEquals("format = 4\nrestart = \"on-failure\"\n", read(path));
-        assertEquals(ConfigStore.RESTART_ON_FAILURE, s.restart());
-        s.set(Scope.WORKSPACE, ConfigStore.RESTART, ConfigStore.RESTART_NEVER);
-        assertEquals("format = 4\n", read(path));
-        assertFalse("the user configuration was written", dir.exists());
-        assertEquals(path, s.path(Scope.WORKSPACE));
-        try {
-            new ConfigStore(dir, null).restart();
-            fail();
-        } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.IO, e.kind());
-        }
-    }
-
-    @Test
-    public void liprcIsConverted() throws Exception {
-        File dir = tmp.newFolder();
-        File liprc = new File(dir, ConfigStore.LIPRC_FILE_NAME), toml = new File(dir, ConfigStore.FILE_NAME);
-        write(liprc, "{\"format_version\": 3, \"github_proxy\": \"https://old.example/\", \"cache_dir\": \"x\"}");
-        List<File> migrated = new ArrayList<>();
-        ConfigStore s = store(dir).onMigrated((from, to) -> {
-            migrated.add(from);
-            migrated.add(to);
-        });
-        s.dryRun(true);
-        assertEquals("https://old.example/", s.githubProxy());
-        assertTrue("a dry run deleted liprc.json", liprc.exists());
-        assertFalse("a dry run wrote config.toml", toml.exists());
-        s.dryRun(false);
-        assertEquals("https://old.example/", s.githubProxy());
-        assertFalse(liprc.exists());
-        assertEquals("format = 4\ngithub_proxy = \"https://old.example/\"\n", read(toml));
-        assertEquals(Arrays.asList(liprc, toml), migrated);
-        assertTrue(ignored.isEmpty());
-    }
-
-    @Test
-    public void liprcWithoutVersionIsConverted() throws Exception {
-        File dir = tmp.newFolder();
-        write(new File(dir, ConfigStore.LIPRC_FILE_NAME), "{\"github_proxy\": 1}");
-        assertNull(store(dir).githubProxy());
-        assertEquals("format = 4\n", read(new File(dir, ConfigStore.FILE_NAME)));
-    }
-
-    @Test
-    public void otherLiprcIsKept() throws Exception {
-        for (String text : new String[] {"{\"format_version\": 2, \"github_proxy\": \"https://x/\"}", "[]", "{\"a\": 1,}"}) {
-            ignored.clear();
-            File dir = tmp.newFolder();
-            File liprc = new File(dir, ConfigStore.LIPRC_FILE_NAME);
-            write(liprc, text);
-            assertNull(text, store(dir).githubProxy());
-            assertEquals(text, 1, ignored.size());
-            assertEquals(text, read(liprc));
-            assertFalse(text, new File(dir, ConfigStore.FILE_NAME).exists());
-        }
-    }
-
-    @Test
-    public void keys() {
-        assertEquals("true", ConfigStore.defaultValue(Scope.USER, ConfigStore.RUN_HOOKS));
-        assertNull(ConfigStore.defaultValue(Scope.USER, ConfigStore.GITHUB_PROXY));
-        assertEquals(ConfigStore.RESTART_NEVER, ConfigStore.defaultValue(Scope.WORKSPACE, ConfigStore.RESTART));
-        assertNull(ConfigStore.defaultValue(Scope.USER, ConfigStore.RESTART));
-        assertTrue(ConfigStore.isBoolean(Scope.USER, ConfigStore.RUN_HOOKS));
-        assertFalse(ConfigStore.isBoolean(Scope.USER, ConfigStore.LANGUAGE));
-        assertEquals(Arrays.asList("restart"), ConfigStore.keys(Scope.WORKSPACE));
+        assertTrue(provider.calls.isEmpty());
     }
 }

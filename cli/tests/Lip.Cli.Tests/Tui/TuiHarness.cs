@@ -18,6 +18,7 @@ using Lip.Sdk.Host;
 using Lip.Sdk.Ids;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
+using Moq;
 using Semver;
 using CliCurseForge = Lip.Cli.Modules.CurseForge.CurseForge;
 using GameSetup = Lip.Cli.Host.GameSetup;
@@ -245,9 +246,11 @@ public sealed class TuiHarness : IDisposable {
       IGameProvider? gameProvider = null,
       IConfirmer? confirmer = null,
       HttpMessageHandler? transport = null) {
-    TestEnvironment env = new(configDir: configDir, transport: transport);
+    TestEnvironment env = new(transport: transport);
     SdkTestHooks.Bind(env, fs, archives);
     CliFileSystem.Bind(env, fs);
+    TomlConfigProvider configuration =
+        new(fs, interaction, configDir ?? LipDirectories.Config);
     HostServices host = new(
         env,
         GameProvider: gameProvider ?? new FakeGameProvider(fs),
@@ -257,7 +260,8 @@ public sealed class TuiHarness : IDisposable {
           Game = GameConsent.Always,
         },
         AssetHandler: new CliAssetHandler(fs),
-        SourceProvider: new CliSourceProvider(fs, env, CurseForgeApiKey.Value));
+        SourceProvider: new CliSourceProvider(fs, env, CurseForgeApiKey.Value),
+        ConfigProvider: configuration);
     return new LipWorkspace(fs, interaction, host, workspace, hookOutput);
   }
 
@@ -348,14 +352,15 @@ public sealed class TuiHarness : IDisposable {
   }
 
   /// The user configuration of the file system, as lip config reads it.
-  public ConfigStore Config {
-    get {
-      TestEnvironment env = new();
-      SdkTestHooks.Bind(env, Fs);
-      CliFileSystem.Bind(env, Fs);
-      return Lip.Sdk.Config.Config.Open(new HostServices(env), Root);
-    }
-  }
+  public ConfigStore Config => OpenConfig(Fs, Root);
+
+  internal static ConfigStore OpenConfig(IFileSystem fs, string workspace) =>
+      Lip.Sdk.Config.Config.Open(
+          new HostServices(
+              new TestEnvironment(),
+              ConfigProvider: new TomlConfigProvider(
+                  fs, Mock.Of<IUserInteraction>(), LipDirectories.Config)),
+          workspace);
 
   /// What get returns in the language of the interface: Text(() => ModsText.Title).
   public string Text(Func<string> get) => L.In(Context.Language, get);
@@ -716,15 +721,12 @@ public static class TestClients {
   }
 }
 
-/// An in-memory IEnvironment for tests with optional custom configDir and HTTP transport.
-internal sealed class TestEnvironment(
-    string? configDir = null,
-    HttpMessageHandler? transport = null) : IEnvironment {
+/// An in-memory IEnvironment for tests with an optional custom HTTP transport.
+internal sealed class TestEnvironment(HttpMessageHandler? transport = null) : IEnvironment {
   private static readonly HttpMessageHandler s_defaultTransport = new HttpClientHandler();
   public string AppName => "lip";
   public string UserAgent => "lip-test";
   public string Platform => GameSetup.ServerPlatform;
-  public string ConfigDir => configDir ?? LipDirectories.Config;
   public string CacheDir => LipDirectories.Cache;
   public string DataDir => LipDirectories.Data;
   public string StateDir => LipDirectories.State;

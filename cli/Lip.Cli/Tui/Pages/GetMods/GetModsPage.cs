@@ -725,9 +725,8 @@ public sealed class GetModsPage : Page {
 
           LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
           try {
-            bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
             await run.Engine.InstallAsync(
-                [package], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+                [package], new OperationOptions(), run.Token);
             return PlanOutcome.Empty;
           }
           finally {

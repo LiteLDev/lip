@@ -21,9 +21,6 @@ public interface Environment {
     /** The platform of the host, such as {@code win-x64}, {@code linux-x64} or {@code android-arm64}. */
     String platform();
 
-    /** The config directory (lip-userspace(7)): where {@code config.toml} is. */
-    File configDir();
-
     /** The cache directory (lip-userspace(7), "Cache"). */
     File cacheDir();
 

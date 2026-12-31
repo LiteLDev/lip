@@ -65,7 +65,6 @@ public class FetchingTest {
     private final long threshold = Http.segmentThreshold, backoff = Http.retryBackoff, inMemory = Bytes.inMemory,
             budget = Storage.budget;
     private File ws, cache;
-    private Config config;
     private TestHttps server;
     private final List<String> seen = new CopyOnWriteArrayList<>();
 
@@ -73,7 +72,6 @@ public class FetchingTest {
     public void setUp() throws Exception {
         ws = tmp.newFolder("ws");
         cache = new File(tmp.getRoot(), "cache");
-        config = new Config(tmp.newFolder("config"), cache);
         Http.retryBackoff = 1;
     }
 
@@ -103,7 +101,7 @@ public class FetchingTest {
     }
 
     private Engine engine(OkHttpClient c) {
-        return new Engine(ws, config, c, "android-arm64", null);
+        return new Engine(ws, new Cache(cache), c, "android-arm64", null);
     }
 
     private static byte[] random(int n) {
@@ -444,7 +442,7 @@ public class FetchingTest {
         assertEquals(Collections.emptyList(), cached());
 
         server.requests.clear();
-        Engine other = new Engine(tmp.newFolder("ws2"), config, server.client, "android-arm64", null);
+        Engine other = new Engine(tmp.newFolder("ws2"), new Cache(cache), server.client, "android-arm64", null);
         other.plan(Collections.singletonList(repo), false, new Cancel());
         assertEquals(1, server.requests.size());
         other.install(Collections.singletonList(repo), RUN, new Cancel());

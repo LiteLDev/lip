@@ -2,23 +2,14 @@ package config
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/internal/doc"
-	"github.com/LiteLDev/lip/sdk/go/internal/fsutil"
-	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
-	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
 // Scope selects user or workspace configuration (protocol/config.toml.5.scd).
@@ -42,7 +33,6 @@ type keyDef struct {
 	name       string
 	def        string
 	hasDefault bool
-	boolean    bool
 	valid      func(string) bool
 	expected   string
 }
@@ -62,7 +52,6 @@ var (
 		name:       RunHooks,
 		def:        "true",
 		hasDefault: true,
-		boolean:    true,
 		valid:      func(v string) bool { return v == "true" || v == "false" },
 		expected:   "true or false",
 	}
@@ -102,17 +91,16 @@ func keyOf(scope Scope, name string) (keyDef, error) {
 	}
 }
 
-// ConfigStore reads and writes configuration files of the two scopes
-// (protocol/lip-config.1.scd; protocol/config.toml.5.scd).
+// ConfigStore reads and changes the configuration of the two scopes, which the
+// host stores (protocol/lip-config.1.scd; protocol/config.toml.5.scd;
+// protocol/lip-sdk.3.scd, "Host interfaces", ConfigProvider).
 type ConfigStore struct {
 	host      host.Host
 	workspace *string
 }
 
-var changes sync.Mutex
-
-// Open opens the configuration store using host's config directory and an
-// optional workspace path (nil when workspace scope is not used).
+// Open opens the configuration that h.ConfigProvider stores, with an optional
+// workspace path (nil when workspace scope is not used).
 func Open(h host.Host, workspace *string) *ConfigStore {
 	var ws *string
 	if workspace != nil {
@@ -131,32 +119,49 @@ func checkCtx(ctx context.Context) error {
 	return nil
 }
 
-func (s *ConfigStore) path(scope Scope) (string, error) {
-	switch scope {
-	case ScopeWorkspace:
-		if s.workspace == nil || strings.TrimSpace(*s.workspace) == "" {
-			return "", &lip.Error{Code: lip.CodeInvalidArgument, Message: "workspace path is required for workspace scope"}
-		}
-		abs, err := filepath.Abs(*s.workspace)
-		if err != nil {
-			return "", &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
-		}
-		return filepath.Join(abs, pkgmodel.MetaDir, fileName), nil
-	case ScopeUser:
-		dir := hostenv.ConfigDir(s.host.Environment)
-		if dir == "" {
-			return "", &lip.Error{Code: lip.CodeOperationFailed, Message: "the config directory is not known: the host gives none"}
-		}
-		return filepath.Join(dir, fileName), nil
-	default:
-		return "", &lip.Error{Code: lip.CodeInvalidArgument, Message: fmt.Sprintf("unknown scope %q", scope)}
+// hostError gives a failure of the provider as the host gave it, a cancellation
+// excepted (protocol/lip-sdk.3.scd, "Errors").
+func hostError(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
 	}
+	return err
 }
 
-func (s *ConfigStore) warnIgnored(path string, err error) {
-	if s.host.Reporter != nil {
-		s.host.Reporter.Warning("Cannot read the configuration file " + path + ": " + err.Error())
+// target is the workspace argument of the provider for scope.
+func (s *ConfigStore) target(scope Scope) (*string, error) {
+	if scope != ScopeWorkspace {
+		return nil, nil
 	}
+	if s.workspace == nil || strings.TrimSpace(*s.workspace) == "" {
+		return nil, &lip.Error{Code: lip.CodeInvalidArgument, Message: "workspace path is required for workspace scope"}
+	}
+	abs, err := filepath.Abs(*s.workspace)
+	if err != nil {
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+	}
+	return &abs, nil
+}
+
+// valueOf is the value of k when the provider gives stored: its default when
+// stored is absent or not valid, which is reported without the value, as it may
+// hold credentials.
+func (s *ConfigStore) valueOf(k keyDef, stored *string) *string {
+	if stored != nil {
+		if k.valid(*stored) {
+			v := *stored
+			return &v
+		}
+		if s.host.Reporter != nil {
+			s.host.Reporter.Warning(fmt.Sprintf(
+				"The configured value of %s is not valid and is ignored; it must be %s.", k.name, k.expected))
+		}
+	}
+	if k.hasDefault {
+		v := k.def
+		return &v
+	}
+	return nil
 }
 
 // Get returns the value of key in scope, or nil when unset without a default.
@@ -168,15 +173,18 @@ func (s *ConfigStore) Get(ctx context.Context, scope Scope, key string) (*string
 	if err != nil {
 		return nil, err
 	}
-	p, err := s.path(scope)
+	workspace, err := s.target(scope)
 	if err != nil {
 		return nil, err
 	}
-	values, err := s.load(scope, p)
-	if err != nil {
-		return nil, err
+	if s.host.ConfigProvider == nil {
+		return s.valueOf(k, nil), nil
 	}
-	return valueOf(k, values), nil
+	stored, err := s.host.ConfigProvider.Get(ctx, workspace, key)
+	if err != nil {
+		return nil, hostError(err)
+	}
+	return s.valueOf(k, stored), nil
 }
 
 // List returns all keys and values of scope.
@@ -188,22 +196,28 @@ func (s *ConfigStore) List(ctx context.Context, scope Scope) ([]Setting, error) 
 	if err != nil {
 		return nil, err
 	}
-	p, err := s.path(scope)
+	workspace, err := s.target(scope)
 	if err != nil {
 		return nil, err
 	}
-	values, err := s.load(scope, p)
-	if err != nil {
-		return nil, err
+	var stored map[string]string
+	if s.host.ConfigProvider != nil {
+		if stored, err = s.host.ConfigProvider.List(ctx, workspace); err != nil {
+			return nil, hostError(err)
+		}
 	}
 	out := make([]Setting, 0, len(defs))
 	for _, k := range defs {
-		out = append(out, Setting{Key: k.name, Value: valueOf(k, values)})
+		var value *string
+		if v, ok := stored[k.name]; ok {
+			value = &v
+		}
+		out = append(out, Setting{Key: k.name, Value: s.valueOf(k, value)})
 	}
 	return out, nil
 }
 
-// Set writes key = value in scope atomically.
+// Set gives key a value in scope.
 func (s *ConfigStore) Set(ctx context.Context, scope Scope, key, value string) error {
 	if err := checkCtx(ctx); err != nil {
 		return err
@@ -222,10 +236,14 @@ func (s *ConfigStore) Set(ctx context.Context, scope Scope, key, value string) e
 			Message: fmt.Sprintf("'%s' is not a valid value of %s: set %s, or delete the key.", value, k.name, k.expected),
 		}
 	}
-	return s.change(scope, func(values map[string]string) { values[key] = value })
+	workspace, provider, err := s.changeable(scope)
+	if err != nil {
+		return err
+	}
+	return hostError(provider.Set(ctx, workspace, key, value))
 }
 
-// Delete removes key from scope atomically.
+// Delete removes key from scope.
 func (s *ConfigStore) Delete(ctx context.Context, scope Scope, key string) error {
 	if err := checkCtx(ctx); err != nil {
 		return err
@@ -233,177 +251,20 @@ func (s *ConfigStore) Delete(ctx context.Context, scope Scope, key string) error
 	if _, err := keyOf(scope, key); err != nil {
 		return err
 	}
-	return s.change(scope, func(values map[string]string) { delete(values, key) })
-}
-
-func (s *ConfigStore) change(scope Scope, edit func(map[string]string)) error {
-	p, err := s.path(scope)
+	workspace, provider, err := s.changeable(scope)
 	if err != nil {
 		return err
 	}
-	changes.Lock()
-	defer changes.Unlock()
-	values, err := s.load(scope, p)
-	if err != nil {
-		return err
-	}
-	edit(values)
-	return s.save(scope, p, values)
+	return hostError(provider.Delete(ctx, workspace, key))
 }
 
-func valueOf(k keyDef, values map[string]string) *string {
-	if v, ok := values[k.name]; ok {
-		cp := v
-		return &cp
-	}
-	if k.hasDefault {
-		cp := k.def
-		return &cp
-	}
-	return nil
-}
-
-func (s *ConfigStore) load(scope Scope, path string) (map[string]string, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		if scope == ScopeWorkspace {
-			return map[string]string{}, nil
-		}
-		return s.migrateLiprc(path)
-	}
+func (s *ConfigStore) changeable(scope Scope) (*string, host.ConfigProvider, error) {
+	workspace, err := s.target(scope)
 	if err != nil {
-		s.warnIgnored(path, err)
-		return map[string]string{}, nil
+		return nil, nil, err
 	}
-	values, err := parseFile(scope, data)
-	if err != nil {
-		s.warnIgnored(path, err)
-		return map[string]string{}, nil
+	if s.host.ConfigProvider == nil {
+		return nil, nil, &lip.Error{Code: lip.CodeOperationFailed, Message: "the host stores no configuration"}
 	}
-	return values, nil
-}
-
-func parseFile(scope Scope, data []byte) (map[string]string, error) {
-	root, err := doc.ParseTOML(data)
-	if err != nil {
-		return nil, err
-	}
-	obj, ok := root.(*doc.Object)
-	if !ok {
-		return nil, errors.New("it is not a TOML table of configuration keys to their values")
-	}
-	format, _ := obj.Get(formatKey)
-	if n, ok := doc.IntegerMember(format); !ok || n != configFormat {
-		return nil, fmt.Errorf("its key %s is missing or not %d; it must be '%s = %d'", formatKey, configFormat, formatKey, configFormat)
-	}
-	defs, err := keysOf(scope)
-	if err != nil {
-		return nil, err
-	}
-	values := map[string]string{}
-	for _, k := range defs {
-		v, has := obj.Get(k.name)
-		if !has {
-			continue
-		}
-		if k.boolean {
-			b, isBool := v.(bool)
-			if !isBool {
-				return nil, fmt.Errorf("its key %s is not valid; it must be %s", k.name, k.expected)
-			}
-			values[k.name] = fmt.Sprint(b)
-			continue
-		}
-		str, isString := v.(string)
-		if !isString || !k.valid(str) {
-			return nil, fmt.Errorf("its key %s is not valid; it must be %s", k.name, k.expected)
-		}
-		values[k.name] = str
-	}
-	return values, nil
-}
-
-func (s *ConfigStore) migrateLiprc(configPath string) (map[string]string, error) {
-	liprc := filepath.Join(filepath.Dir(configPath), liprcFileName)
-	data, err := os.ReadFile(liprc)
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]string{}, nil
-	}
-	if err != nil {
-		s.warnIgnored(liprc, err)
-		return map[string]string{}, nil
-	}
-	values := map[string]string{}
-	root, err := doc.ParseJSON(data, liprcFileName)
-	if err == nil {
-		obj, isObject := root.(*doc.Object)
-		version, hasVersion := any(nil), false
-		if isObject {
-			version, hasVersion = obj.Get("format_version")
-		}
-		n, isInt := doc.IntegerMember(version)
-		switch {
-		case !isObject || (hasVersion && (!isInt || n != 3)):
-			err = errors.New("it is not a JSON object whose format_version, when present, is 3, the only lip v0.x" +
-				" configuration that can be converted")
-		default:
-			if v, ok := obj.Get(GithubProxy); ok {
-				if str, isString := v.(string); isString {
-					values[GithubProxy] = str
-				}
-			}
-		}
-	}
-	if err != nil {
-		s.warnIgnored(liprc, err)
-		return map[string]string{}, nil
-	}
-	if err := s.save(ScopeUser, configPath, values); err != nil {
-		return nil, err
-	}
-	if err := os.Remove(liprc); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, &lip.Error{
-			Code:    lip.CodeOperationFailed,
-			Message: fmt.Sprintf("converted %s to %s but cannot delete it: %v", liprc, configPath, err),
-			Err:     err,
-		}
-	}
-	return values, nil
-}
-
-func (s *ConfigStore) save(scope Scope, path string, values map[string]string) error {
-	defs, err := keysOf(scope)
-	if err != nil {
-		return err
-	}
-	obj := doc.NewObject()
-	obj.Set(formatKey, json.Number(fmt.Sprint(configFormat)))
-	for _, k := range defs {
-		v, ok := values[k.name]
-		if !ok || (k.hasDefault && v == k.def) {
-			continue
-		}
-		if k.boolean {
-			obj.Set(k.name, v == "true")
-		} else {
-			obj.Set(k.name, v)
-		}
-	}
-	data, err := doc.MarshalTOML(obj)
-	if err != nil {
-		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
-	}
-	if scope == ScopeWorkspace {
-		if err := txn.EnsureMetaDir(filepath.Dir(filepath.Dir(path))); err != nil {
-			return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
-		}
-	}
-	if err := fsutil.WriteFileAtomic(path, data, 0o644); err != nil {
-		return &lip.Error{
-			Code:    lip.CodeOperationFailed,
-			Message: fmt.Sprintf("cannot write the configuration file %s; it was not changed: %v", path, err),
-			Err:     err,
-		}
-	}
-	return nil
+	return workspace, s.host.ConfigProvider, nil
 }

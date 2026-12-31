@@ -19,7 +19,6 @@ internal sealed class RootedEnvironment(string root, HttpMessageHandler? transpo
   public string AppName => "lip";
   public string UserAgent => "lip-test";
   public string Platform => GameSetup.ServerPlatform;
-  public string ConfigDir => Path.Join(root, "config");
   public string CacheDir => Path.Join(root, "cache");
   public string DataDir => Path.Join(root, "data");
   public string StateDir => Path.Join(root, "state");

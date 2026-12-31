@@ -18,13 +18,11 @@ final class Operation {
     private Operation() {
     }
 
-    static <T, E extends LipException> T run(Engine engine, Cancel cancel, Reporter reporter, boolean dryRun,
-                                             boolean planOnly, boolean prepares, Phase<T, E> phase) throws E, PackageException {
+    static <T, E extends LipException> T run(Engine engine, String githubProxy, Cancel cancel, Reporter reporter,
+                                             boolean dryRun, boolean planOnly, boolean prepares, Phase<T, E> phase) throws E, PackageException {
         File root = engine.workspaceRoot();
-        String proxy = engine.config().githubProxy();
         Memo.Reports reports = new Memo.Reports(reporter);
-        Http http = new Http(engine.httpClient(), engine.config().cacheDir(),
-                proxy != null ? proxy : engine.defaultGithubProxy(), cancel, reports);
+        Http http = new Http(engine.httpClient(), engine.cache().dir(), githubProxy, cancel, reports);
         Memo memo = http.memo;
         memo.concurrent = engine.isConcurrent();
         memo.refs.putAll(engine.takePlannedTags());

@@ -340,7 +340,7 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
   private void Load() {
     LipWorkspace client = Context.Client;
     Context.Background(
-        async () => await (await client.OpenEngineAsync()).GameAsync() is not null,
+        async () => await client.OpenEngine().GameAsync() is not null,
         hasGame => _hasGame = hasGame,
         _ => _hasGame = true);
     int version = _restartVersion;

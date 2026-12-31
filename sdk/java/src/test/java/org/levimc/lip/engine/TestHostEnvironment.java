@@ -9,13 +9,12 @@ import org.levimc.lip.host.Environment;
 
 import okhttp3.OkHttpClient;
 
-/** The Environment of a test host: its config and cache directories and its HTTP client, and nothing else. */
+/** The Environment of a test host: its cache directory and its HTTP client, and nothing else. */
 final class TestHostEnvironment implements Environment {
-    private final File configDir, cacheDir;
+    private final File cacheDir;
     private final OkHttpClient http;
 
-    TestHostEnvironment(File configDir, File cacheDir, OkHttpClient http) {
-        this.configDir = configDir;
+    TestHostEnvironment(File cacheDir, OkHttpClient http) {
         this.cacheDir = cacheDir;
         this.http = http;
     }
@@ -33,11 +32,6 @@ final class TestHostEnvironment implements Environment {
     @Override
     public String platform() {
         return "android-arm64";
-    }
-
-    @Override
-    public File configDir() {
-        return configDir;
     }
 
     @Override

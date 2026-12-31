@@ -30,6 +30,8 @@ The *value* of a configuration key is the value the file gives it; when the file
 
 *lip config set* and *lip config delete* (*lip-config*(1)) write the file of the scope atomically, with *format* and without the keys at their default and the keys that have no value. Writing *.lip/config.toml* creates *.lip* when it is missing.
 
+These files are those of *lip*. Another host stores the configuration in its own way, with the same keys, values and defaults (*lip-sdk*(3), "Configuration of the host").
+
 ## User configuration
 
 [[ *Key*

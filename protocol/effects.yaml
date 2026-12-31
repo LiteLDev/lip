@@ -7,9 +7,9 @@
 # An entry whose comment starts with "host (lip)" may be used only by lip, as the host of its
 # workspaces (lip-protocol(7); lip-sdk(3), "Effects"): its platform code, game provider (the server),
 # command runner, asset handler (mcmod, mcpack, mcaddon, mcworld), source provider (CurseForge and
-# local content), catalogue client, mod config editor, modpack exporter, server files editor, package
-# file draft editor, environment, daemon, interface and self-update. The Core SDKs use only the other
-# entries, and those only through their host (lip-sdk(3), "Host interfaces"): files below the
+# local content), configuration, catalogue client, mod config editor, modpack exporter, server files
+# editor, package file draft editor, environment, daemon, interface and self-update. The Core SDKs use
+# only the other entries, and those only through their host (lip-sdk(3), "Host interfaces"): files below the
 # directories that the host gives and the workspace (.lip/ and generic self/zip placements), HTTP
 # through the transport of the host, environment variables only as Environment.getEnv gives them, and
 # no program.
@@ -40,8 +40,8 @@ unit: lip
 
 filesystem:
   read:
-    - "<config>/config.toml"                         # config.toml(5)
-    - "<config>/liprc.json"                          # lip-compatibility(7), "liprc.json"
+    - "<config>/config.toml"                         # host (lip); config.toml(5)
+    - "<config>/liprc.json"                          # host (lip); lip-compatibility(7), "liprc.json"
     - "<cache>/**"                                   # lip-userspace(7), "Cache"
     - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory"
     - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces"
@@ -76,7 +76,7 @@ filesystem:
     #   (lip-workspace(7), "System dependencies"). The Windows Installer package (not lip) writes
     #   HKCU|HKLM\Software\Classes\levimc, \lip.<e>, \.<e>\OpenWithProgids (lip-uri(7), "Registration").
   write:
-    - "<config>/config.toml"                         # config.toml(5); lip-config(1); lip-tui(1), "GitHub reachability"
+    - "<config>/config.toml"                         # host (lip); config.toml(5); lip-config(1); lip-tui(1), "GitHub reachability"
     - "<cache>/**"                                   # lip-userspace(7), "Cache"; host (lip): lip-self-update(1)
     - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory" (Wine of lip, VC++ runtime directory)
     - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces"
@@ -85,12 +85,12 @@ filesystem:
     - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling" (self/zip in Core SDK;
                                                      #   mcmod/Bedrock content/pack activation via host AssetHandler);
                                                      #   host (lip): lip-tui(1), "Configuration", "Package file"
-    - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory"
+    - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory"; host (lip): config.toml
     - "<workspace>/lip.toml"                         # lip-pkg(1); lip-compatibility(7), "lip pkg migrate"; host (lip): lip-tui(1)
     - "<arg>"                                        # host (lip); lip-pkg(1), "lip pkg export" <FILE>, via a temporary file beside it
     - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating"
   create:
-    - "<config>/"                                    # config.toml(5)
+    - "<config>/"                                    # host (lip); config.toml(5)
     - "<cache>/**"                                   # lip-userspace(7), "Cache"
     - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory"
     - "<state>/**"                                   # host (lip); lip-userspace(7)
@@ -102,7 +102,7 @@ filesystem:
   delete:
     - "<cache>/**"                                   # lip-userspace(7), "Cache"; host (lip): lip-self-update(1)
     - "<cache>"                                      # lip-cache(1) (the whole directory)
-    - "<config>/liprc.json"                          # lip-compatibility(7), "liprc.json"
+    - "<config>/liprc.json"                          # host (lip); lip-compatibility(7), "liprc.json"
     - "<daemon>/daemon.sock"                         # host (lip); lip-daemon(1), "Exiting"
     - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling" (owned files, purge globs), "Atomicity"
     - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory"
@@ -183,7 +183,7 @@ env:
     # Debug builds only (#if DEBUG), absent from release builds, which are what protocol/ governs:
     - LIP_DAEMON_ENDPOINT          # host (lip); cli/Lip.Cli/Daemon/DaemonEndpoint.cs
     - LIP_SELF_UPDATE_REPOSITORY   # host (lip); cli/Lip.Cli/Infrastructure/LipClientSelfUpdate.cs
-    - LIP_TEST_MAINLAND_CHINA      # host (lip); to move from sdk/csharp/Lip.Sdk/Infrastructure/MainlandChina.cs to cli/
+    - LIP_TEST_MAINLAND_CHINA      # host (lip); cli/Lip.Cli/Host/LipEnvironment.cs
   # Variables set for the programs that lip runs (hook commands, the server, wine), never for lip itself.
   # The daemon passes the whole environment of the client on to them (lip-daemon(1); lip-run(1),
   # "Managed servers"; lip-workspace(7), "Running programs").

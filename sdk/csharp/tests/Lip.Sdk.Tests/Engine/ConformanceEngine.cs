@@ -316,7 +316,6 @@ internal sealed class ConformanceEngine
   public string AppName => "lip";
   public string UserAgent => "lip";
   string IEnvironment.Platform => Platform;
-  public string ConfigDir => Path.Join(_base, "config");
   public string CacheDir => _cacheDir ?? Path.Join(_base, "cache");
   public string DataDir => Path.Join(_base, "data");
   public string StateDir => Path.Join(_base, "state");

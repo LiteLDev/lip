@@ -720,9 +720,8 @@ public sealed partial class ModsPage : Page {
 
           LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
           try {
-            bool ignoreScripts = await client.IgnoreScriptsAsync(false, run.Token);
             await run.Engine.InstallAsync(
-                arguments, new OperationOptions(DryRun: false, IgnoreScripts: ignoreScripts),
+                arguments, new OperationOptions(),
                 run.Token);
             return PlanOutcome.Empty;
           }
@@ -824,9 +823,8 @@ public sealed partial class ModsPage : Page {
 
           LipClients.UseOptions(client, false, false, GameConsent.Always, acceptEula: true);
           try {
-            bool ignoreScripts = await client.IgnoreScriptsAsync(false, run.Token);
             await run.Engine.UpdateAsync(
-                arguments, new OperationOptions(DryRun: false, IgnoreScripts: ignoreScripts),
+                arguments, new OperationOptions(),
                 run.Token);
             return PlanOutcome.Empty;
           }
@@ -843,18 +841,16 @@ public sealed partial class ModsPage : Page {
         title,
         async run => {
           if (run.DryRun) {
-            bool ignoreScripts = await client.IgnoreScriptsAsync(false, run.Token);
             await run.Engine.UninstallAsync(
-                identities, new OperationOptions(DryRun: true, IgnoreScripts: ignoreScripts),
+                identities, new OperationOptions(DryRun: true),
                 run.Token);
             return PlanOutcome.Of([
               .. identities.Select(id => new PlannedPackage(id, "", "uninstall", false)),
             ]);
           }
 
-          bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
           await run.Engine.UninstallAsync(
-              identities, new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+              identities, new OperationOptions(), run.Token);
           return PlanOutcome.Empty;
         },
         _list.Checked.Clear);

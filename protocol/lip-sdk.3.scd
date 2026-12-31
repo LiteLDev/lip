@@ -18,7 +18,7 @@ The lip SDKs for C# (*sdk/csharp*), Go (*sdk/go*) and Java (*sdk/java*) have one
 
 Every item of this page is declared by all three, and an SDK declares no public item that this page lacks, other than the forms that its language requires of a type, such as releasing its resources (*Dispose*, *Close*), its text form (*ToString*, *String*) and its equality (*Equals*, *hashCode*).
 
-An SDK is the generic core of the package manager, the same on every system and for every host. What depends on the system, on the game or on the application belongs to the host: every asset type other than *"self"* and *"zip"*, third-party sources and local content packages, the catalogue (*lip-catalog*(7)), the files of mods and of the server, modpack export and the load order of mods (*lip-modorder*(5)).
+An SDK is the generic core of the package manager, the same on every system and for every host. What depends on the system, on the game or on the application belongs to the host: every asset type other than *"self"* and *"zip"*, third-party sources and local content packages, the catalogue (*lip-catalog*(7)), the files of mods and of the server, modpack export, the load order of mods (*lip-modorder*(5)) and the storage of the configuration.
 
 ## Terms
 
@@ -96,7 +96,7 @@ A failure of an operation has a *code*, one of the 30 codes below, and a message
 |  *ERR\_PKG\_INTERRUPTED*
 :  recovering an interrupted operation fails (*lip-workspace*(7), "Atomicity", rule 5).
 |  *ERR\_PKG\_INVALID\_ARGUMENT*
-:  a package argument or a request is not valid (*lip*(1), "Package arguments"; *lip-package*(7), "Sources").
+:  a package argument or a request is not valid (*lip*(1), "Package arguments"; *lip-package*(7), "Sources"), or a key, a scope or a value of the configuration is not valid (*lip-config*(1)).
 |  *ERR\_PKG\_INVALID\_PACKAGE*
 :  an archive is not a package, or its package file is not valid (*lip.toml*(5); *lip-package*(7), "Terms"), or a key of its *deps* is not valid (*lip-package*(7), "Dependency kinds").
 |  *ERR\_PKG\_INVALID\_STATE*
@@ -304,7 +304,7 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 [[ *Item*
 :[ *Defined by*
 |  *Scope: "user" \| "workspace"*; *config.open(host: Host, workspace: path?) → ConfigStore*
-:  The configuration files of the two scopes, the user one below the config directory that the host gives.
+:  The configuration of the two scopes, as *Host.configProvider* stores it ("Configuration of the host"); without a *workspace*, only that of the user.
 |  *async ConfigStore.get(scope: Scope, key: string) → string?*, *async ConfigStore.list(scope: Scope) → [Setting]*, *async ConfigStore.set(scope: Scope, key: string, value: string)*, *async ConfigStore.delete(scope: Scope, key: string)*; *Setting { key: string, value: string? }*
 :  *lip-config*(1).
 |  *config.language*, *config.runHooks*, *config.restart*, *config.githubProxy*
@@ -336,7 +336,7 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  Request and response types of *SourceProvider* ("Host interfaces").
 |  *Host*
 :  The interfaces of "Host interfaces", each but *Environment* optional, as passed to operations.
-|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *AssetHandler*, *SourceProvider*, *Environment*, *Unattended*
+|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *AssetHandler*, *SourceProvider*, *ConfigProvider*, *Environment*, *Unattended*
 :  "Host interfaces" and "Unattended hosts".
 
 *engine*: the workspace operations of either side (*lip-workspace*(7)).
@@ -369,6 +369,13 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  "Local package ownership".
 |  *async Engine.cacheClean()*, *async Engine.cacheSize() → int*
 :  *lip-cache*(1); the bytes of the files of the cache.
+
+*Configuration of an operation*
+
+*Engine.plan*, *Engine.install*, *Engine.update*, *Engine.uninstall*, *Engine.planSetup* and *Engine.setup* follow the user configuration as it is when they start; the other operations do not read it. When it cannot be read, they fail, changing nothing.
+
+- *github\_proxy*: *EngineOptions.githubProxy* takes its place when it is present, *""* being direct. When it is absent, GitHub requests are sent as *config.toml*(5), *github\_proxy* defines, or directly when *Host.configProvider* is absent.
+- *run\_hooks*: with *false*, no hook command runs, as with *ignoreScripts*.
 
 *Planning*
 
@@ -417,9 +424,22 @@ A host implements these interfaces, and gives them to the SDK.
 |  *SourceProvider*
 :  *handlesLocation(location: string) → bool*; *async listVersions(query: SourceQuery) → [ProvidedVersion]*; *async readPackage(query: SourceQuery, version: string) → ProvidedPackage*; *async readLocal(path: path, side: string, platform: string) → ProvidedPackage?*
 :  The remote sources that are no git repository, such as *curseforge.com/<project>*, and the local paths that the SDK reads no package from (*lip-package*(7), "Local paths"). A location that *handlesLocation* accepts is read through *listVersions* and *readPackage*, and its packages have no commit. The archive of a *ProvidedPackage* of *readLocal* with *localStore* is kept as "Local content" says.
+|  *ConfigProvider*
+:  *async get(workspace: path?, key: string) → string?*; *async list(workspace: path?) → {string: string}*; *async set(workspace: path?, key: string, value: string)*; *async delete(workspace: path?, key: string)*
+:  The configuration as the host stores it: that of the user when *workspace* is absent, and otherwise that of the workspace *workspace* ("Configuration of the host"). *get* returns absent for a key without a stored value, and *delete* of such a key succeeds. It must be safe to call from several threads.
 |  *Environment*
-:  *appName: string*, *userAgent: string*, *platform: string*, *configDir: path*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
+:  *appName: string*, *userAgent: string*, *platform: string*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
 :  What the SDK knows of the system through its host: the name of the host in messages, the User-Agent of its HTTP requests, the platform of the system, the directories of *lip-userspace*(7) or those of the host, the time zone and the locales of the user, the proxy of the system, the environment variables, and the HTTP transport that sends every HTTP request of the SDK.
+
+*Configuration of the host*
+
+An SDK reads and changes the configuration only through *Host.configProvider*; it uses no configuration file. The keys, their scopes, values and defaults are those of *config.toml*(5), a boolean being *"true"* or *"false"*.
+
+- A key that is not one of the scope, a value that is not valid, and the workspace scope without a workspace fail before the *ConfigProvider* is called: with *ERR\_PKG\_INVALID\_GITHUB\_PROXY* for a value of *github\_proxy*, and otherwise with *ERR\_PKG\_INVALID\_ARGUMENT*.
+- A stored value that is not valid counts as none, and the *Reporter* gets a warning that names the key and not the value. Stored keys that are not keys of the scope are ignored.
+- When *Host.configProvider* is absent, no key has a stored value, and *ConfigStore.set* and *ConfigStore.delete* fail with *ERR\_PKG\_OPERATION\_FAILED*.
+
+*tests/sdk/conformance/config/cases.json* holds these cases, and those of *github\_proxy* in "Configuration of an operation".
 
 *Unattended hosts*
 

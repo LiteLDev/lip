@@ -11,12 +11,12 @@ import (
 
 // Env is a host.Environment of fixed values; its zero value knows nothing.
 type Env struct {
-	Name, Agent, RID                 string
-	Config, Cache, Data, State, Zone string
-	LocaleList                       []string
-	Vars                             map[string]string
-	Proxy                            func(*url.URL) (*url.URL, error)
-	RoundTripper                     http.RoundTripper
+	Name, Agent, RID         string
+	Cache, Data, State, Zone string
+	LocaleList               []string
+	Vars                     map[string]string
+	Proxy                    func(*url.URL) (*url.URL, error)
+	RoundTripper             http.RoundTripper
 }
 
 var _ host.Environment = (*Env)(nil)
@@ -24,7 +24,6 @@ var _ host.Environment = (*Env)(nil)
 func (e *Env) AppName() string   { return e.Name }
 func (e *Env) UserAgent() string { return e.Agent }
 func (e *Env) Platform() string  { return e.RID }
-func (e *Env) ConfigDir() string { return e.Config }
 func (e *Env) CacheDir() string  { return e.Cache }
 func (e *Env) DataDir() string   { return e.Data }
 func (e *Env) StateDir() string  { return e.State }

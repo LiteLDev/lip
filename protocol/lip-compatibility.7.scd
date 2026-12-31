@@ -94,7 +94,7 @@ When such a state file records any other package, or such a package P whose *var
 
 ## `liprc.json`
 
-When the config directory has no *config.toml* and has a *liprc.json* that is a JSON object whose *format\_version*, when present, is 3, the user configuration (*config.toml*(5)) is read from it: *github\_proxy* takes the value of its *github\_proxy* when that is a string. Before *lip* reads the configuration, it writes this configuration atomically as *config.toml*, then deletes *liprc.json*; a dry run (*lip*(1), "Dry run") reads the configuration from *liprc.json* the same way, but writes no *config.toml* and keeps *liprc.json*.
+When the config directory has no *config.toml* and has a *liprc.json* that is a JSON object whose *format\_version*, when present, is 3, the user configuration (*config.toml*(5)) is read from it: *github\_proxy* takes the value of its *github\_proxy* when that is a string. Before *lip* reads the configuration, it writes this configuration atomically as *config.toml*, then deletes *liprc.json*; a dry run (*lip*(1), "Dry run") reads the configuration from *liprc.json* the same way, but writes no *config.toml* and keeps *liprc.json*. Only *lip* reads *liprc.json*, not another host.
 
 ## `lip pkg migrate`
 

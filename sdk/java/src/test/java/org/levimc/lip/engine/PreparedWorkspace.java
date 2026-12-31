@@ -382,10 +382,8 @@ final class PreparedWorkspace {
     };
 
     Engine open(boolean legacyRoleVariants) throws LipException {
-        File config = new File(root, "config");
-        config.mkdirs();
         Host host = new Host(games, (dir, command, env, output, cancel) -> 0, TestReporter.to(messages), confirmer, assets,
-                provider, new TestHostEnvironment(config, new File(root, "cache"), transport()));
+                provider, new TestHostEnvironment(new File(root, "cache"), transport()));
         return EngineFactory.open(ws, new EngineOptions(side, PLATFORM, null, legacyRoleVariants), host);
     }
 }

@@ -35,8 +35,6 @@ public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
 
   public string Platform { get; } = HostPlatform();
 
-  public string ConfigDir => LipDirectories.ConfigOf(_invocation);
-
   public string CacheDir => LipDirectories.CacheOf(_invocation);
 
   public string DataDir => LipDirectories.DataOf(_invocation);
