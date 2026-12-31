@@ -330,6 +330,32 @@ public sealed class Unattended : IConfirmer {
 }
 
 /// <summary>
+/// Stores the configuration for the SDK (protocol/lip-sdk.3.scd, "Host interfaces"): of the user
+/// when workspace is null, otherwise of the workspace at that absolute path. Must be safe to call
+/// from several threads.
+/// </summary>
+public interface IConfigProvider {
+  /// <summary>
+  /// The stored value of key, or null when it has none.
+  /// </summary>
+  Task<string?> GetAsync(string? workspace, string key, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// The stored values by key.
+  /// </summary>
+  Task<IReadOnlyDictionary<string, string>> ListAsync(
+      string? workspace,
+      CancellationToken cancellationToken);
+
+  Task SetAsync(string? workspace, string key, string value, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Removes the value of key, and succeeds when it has none.
+  /// </summary>
+  Task DeleteAsync(string? workspace, string key, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// What the SDK knows of the system through its host (protocol/lip-sdk.3.scd, "Host interfaces").
 /// The SDK reads no system directory, environment variable, registry or setting on its own.
 /// </summary>
@@ -339,8 +365,6 @@ public interface IEnvironment {
   string UserAgent { get; }
 
   string Platform { get; }
-
-  string ConfigDir { get; }
 
   string CacheDir { get; }
 
@@ -370,4 +394,5 @@ public sealed record HostServices(
     IReporter? Reporter = null,
     IConfirmer? Confirmer = null,
     IAssetHandler? AssetHandler = null,
-    ISourceProvider? SourceProvider = null);
+    ISourceProvider? SourceProvider = null,
+    IConfigProvider? ConfigProvider = null);

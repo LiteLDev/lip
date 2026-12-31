@@ -29,7 +29,7 @@ public static class Config {
   public const string GithubProxy = "github_proxy";
 
   /// <summary>
-  /// Opens the configuration store for user and workspace scopes; workspace may be null when the
+  /// Opens the configuration that host.ConfigProvider stores; workspace may be null when the
   /// workspace scope is not used.
   /// </summary>
   public static ConfigStore Open(HostServices host, string? workspace = null) => throw null!;
@@ -99,8 +99,9 @@ public enum Scope {
 public sealed record Setting(string Key, string? Value);
 
 /// <summary>
-/// Reads and writes user and workspace configuration files (protocol/lip-config.1.scd;
-/// protocol/config.toml.5.scd).
+/// Reads and changes the configuration of the two scopes, which the host stores
+/// (protocol/lip-config.1.scd; protocol/config.toml.5.scd; protocol/lip-sdk.3.scd, "Host
+/// interfaces", ConfigProvider).
 /// </summary>
 public sealed class ConfigStore {
   internal ConfigStore() => throw null!;

@@ -34,6 +34,8 @@ tests/sdk/conformance/
 ├── sdk/
 │   ├── errors.json               # The error codes of the SDKs (lip-sdk.md, "Errors")
 │   └── progress.json             # The progress record, its stages and units (lip-sdk.md, "Progress")
+├── config/
+│   └── cases.json                # The configuration that the host stores, and the GitHub proxy of an engine (lip-sdk.md, "config", "engine")
 ├── deeplink/
 │   └── cases.json                # levimc:// links: reading and writing (lip-uri.md)
 ├── package-id/
@@ -205,6 +207,20 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   its JSON form; `"stages"` and `"units"`, the values of its `stage` and `unit`, each SDK having
   exactly these; `"stageUnits"`, an object mapping each stage to the units that its records
   count in; and `"unknownTotal"`, the `total` that means an unknown total.
+- **`config/cases.json`**: an object with
+  - `"store"`: `{description, stored, operation, scope, key?, value?, noWorkspace?, result?,
+    error?, warnings?, after?}`: `operation` (`"get"`, `"list"`, `"set"` or `"delete"`) of a
+    `ConfigStore` in `scope`, opened with a workspace unless `noWorkspace` is `true`, on a host
+    whose `ConfigProvider` holds `stored`, the values of `"user"` and `"workspace"`, or that has
+    none when `stored` is `null`. `result` is the value of a `get` (`null` for none) or the
+    values by key of a `list`; `error` the code of the failure, before which a provider is not
+    called; `warnings` the keys that the warnings name, one for each, none when absent; and
+    `after` what the provider then holds, `stored` when absent;
+  - `"githubProxy"`: `{description, option, provider, stored, timeZone, host}`: the host of the
+    URL of the first request that an engine sends when it plans the installation of a package of
+    `github.com`, with `EngineOptions.githubProxy` `option`, on a host in `timeZone` without
+    locales, whose `ConfigProvider`, when `provider` is `true`, holds the `github_proxy`
+    `stored`. `null` is no value.
 - **`package-id/cases.json`**: an object with `"valid"`, strings that are package ids, and
   `"invalid"`, strings that are not (lip-package(7), "Package ids"). Each SDK must accept exactly
   the strings of `"valid"` as a package id.
@@ -254,6 +270,7 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `ids/depkinds.json`, `ids/library.json` | yes | yes | yes |
 | `catalog/versionlist.json` | yes | yes | yes |
 | `sdk/errors.json`, `sdk/progress.json` | yes | yes | yes |
+| `config/cases.json` | yes | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
 | `package-id/cases.json` | yes | yes | yes |
 | `modorder/cases.json` | yes | yes | yes |

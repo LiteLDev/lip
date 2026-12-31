@@ -9,7 +9,10 @@ import java.util.List;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 
-/** Reads and writes user and workspace configuration files (protocol/lip-config.1.scd; protocol/config.toml.5.scd). */
+/**
+ * Reads and changes the configuration of the two scopes, which the host stores (protocol/lip-config.1.scd;
+ * protocol/config.toml.5.scd; protocol/lip-sdk.3.scd, "Host interfaces", ConfigProvider).
+ */
 public final class ConfigStore {
     private ConfigStore() { throw new UnsupportedOperationException(); }
 

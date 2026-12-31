@@ -94,6 +94,68 @@ The C#, Go, and Java SDKs SHALL expose the exact public types and members declar
 - **WHEN** the public API surface audit runs
 - **THEN** every declared type and member matches with zero missing or undeclared public items
 
+### Requirement: REQ-CFG-001 Configuration Stored by the Host
+WHEN a caller reads or changes the configuration through an SDK, the `lip` SDK SHALL read and change it only through `Host.configProvider`, passing the absolute path of the workspace for the workspace scope and no path for the user scope.
+
+#### Scenario: Setting a key of each scope
+- **GIVEN** a host with a `ConfigProvider` and a `ConfigStore` opened with a workspace
+- **WHEN** the caller sets `language` in the user scope and `restart` in the workspace scope
+- **THEN** the `ConfigProvider` receives `language` without a workspace and `restart` with the absolute path of the workspace
+- **AND** the SDK creates no configuration file
+
+### Requirement: REQ-CFG-002 Validation Before Storage
+IF a caller names a key that is not of the scope, gives an invalid value, or uses the workspace scope without a workspace, THEN the `lip` SDK SHALL fail with `ERR_PKG_INVALID_ARGUMENT`, or with `ERR_PKG_INVALID_GITHUB_PROXY` for a value of `github_proxy`, without calling the `ConfigProvider`.
+
+#### Scenario: Invalid language
+- **GIVEN** a host with a `ConfigProvider`
+- **WHEN** the caller sets `language` to `fr`
+- **THEN** the call fails with `ERR_PKG_INVALID_ARGUMENT` and the `ConfigProvider` receives no call
+
+### Requirement: REQ-CFG-003 Invalid Stored Values
+IF the `ConfigProvider` gives a value that is not valid for its key, THEN the `lip` SDK SHALL treat the key as not set and report a warning that names the key.
+
+#### Scenario: Invalid stored value and unknown key
+- **GIVEN** a `ConfigProvider` that stores `run_hooks` as `maybe` and a key `other`
+- **WHEN** the caller lists the user scope
+- **THEN** `run_hooks` has its default `true`, one warning is reported, and `other` is not listed
+
+### Requirement: REQ-CFG-004 Host Without a Configuration
+WHERE the host has no `ConfigProvider`, the `lip` SDK SHALL read every key as not set and fail with `ERR_PKG_OPERATION_FAILED` when a caller sets or deletes a key.
+
+#### Scenario: No provider
+- **GIVEN** a host without a `ConfigProvider`
+- **WHEN** the caller lists the user scope and then sets `language` to `en`
+- **THEN** the list has the defaults and the change fails with `ERR_PKG_OPERATION_FAILED`
+
+### Requirement: REQ-CFG-005 GitHub Proxy of an Operation
+WHEN an engine plans or carries out an installation, an update, an uninstallation or a setup, the `lip` SDK SHALL send GitHub requests as `EngineOptions.githubProxy` says when it is present, otherwise as the `github_proxy` of the user configuration at the start of the operation says, and directly when the host has no `ConfigProvider`.
+
+#### Scenario: The option wins
+- **GIVEN** a stored `github_proxy` and an empty `EngineOptions.githubProxy`
+- **WHEN** an installation requests a package of GitHub
+- **THEN** the request goes to GitHub directly
+
+#### Scenario: A change applies to the next operation
+- **GIVEN** an open engine without `EngineOptions.githubProxy`
+- **WHEN** the host changes the stored `github_proxy` between two operations
+- **THEN** the second operation uses the new value
+
+### Requirement: REQ-CFG-006 Hook Commands Turned Off
+WHILE `run_hooks` of the user configuration is `false`, the `lip` SDK SHALL carry out installations, updates, uninstallations and setups as with `OperationOptions.ignoreScripts`.
+
+#### Scenario: Hooks turned off
+- **GIVEN** a stored `run_hooks` of `false` and a package with an installation hook
+- **WHEN** the package is installed without `ignoreScripts`
+- **THEN** the package is installed and no hook command runs
+
+### Requirement: REQ-CFG-007 Failure of the Host Configuration
+IF the `ConfigProvider` fails, THEN the `lip` SDK SHALL fail with the error of the host, leaving the workspace unchanged when an engine operation needed the configuration.
+
+#### Scenario: Unreadable settings
+- **GIVEN** a `ConfigProvider` whose reads fail with the code `ERR_HOST_CONFIG`
+- **WHEN** a package is installed
+- **THEN** the installation fails with `ERR_HOST_CONFIG` and the workspace is unchanged
+
 ### Requirement: REQ-CLI-001 Stream Separation and Exit Status
 WHEN any `lip` command executes, the `lip` CLI SHALL write command results exclusively to `stdout`, write user-facing diagnostics and errors exclusively to `stderr`, and exit with `0` on success or a documented non-zero status code per `lip(1)` on failure.
 

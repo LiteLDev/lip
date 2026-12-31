@@ -241,6 +241,20 @@ type Confirmer interface {
 // true and ConfirmGame answers false.
 var Unattended Confirmer
 
+// ConfigProvider stores the configuration for the SDK (protocol/lip-sdk.3.scd,
+// "Host interfaces"): of the user when workspace is nil, otherwise of the
+// workspace at that absolute path. Implementations must be safe for concurrent
+// use.
+type ConfigProvider interface {
+	// Get returns the stored value of key, nil when it has none.
+	Get(ctx context.Context, workspace *string, key string) (*string, error)
+	// List returns the stored values by key.
+	List(ctx context.Context, workspace *string) (map[string]string, error)
+	Set(ctx context.Context, workspace *string, key, value string) error
+	// Delete removes the value of key, and succeeds when it has none.
+	Delete(ctx context.Context, workspace *string, key string) error
+}
+
 // Environment tells the SDK about the host system (protocol/lip-sdk.3.scd, "Host
 // interfaces"). The SDK reads no system directory, environment variable,
 // setting or proxy directly.
@@ -248,7 +262,6 @@ type Environment interface {
 	AppName() string
 	UserAgent() string
 	Platform() string
-	ConfigDir() string
 	CacheDir() string
 	DataDir() string
 	StateDir() string
@@ -268,5 +281,6 @@ type Host struct {
 	Confirmer      Confirmer
 	AssetHandler   AssetHandler
 	SourceProvider SourceProvider
+	ConfigProvider ConfigProvider
 	Environment    Environment
 }

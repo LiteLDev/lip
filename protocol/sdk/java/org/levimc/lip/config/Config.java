@@ -22,6 +22,10 @@ public final class Config {
     public static final String RESTART = "restart";
     public static final String GITHUB_PROXY = "github_proxy";
 
+    /**
+     * Opens the configuration that {@code host.configProvider()} stores; {@code workspace} may be null when the
+     * workspace scope is not used.
+     */
     public static ConfigStore open(Host host, File workspace) { throw new UnsupportedOperationException(); }
 
     public static String normalizeGithubProxy(String value) throws LipException { throw new UnsupportedOperationException(); }

@@ -18,7 +18,7 @@ The lip SDKs for C# (*sdk/csharp*), Go (*sdk/go*) and Java (*sdk/java*) have one
 
 The three SDKs have the same capabilities: every item of this page is declared by all three, and an SDK declares no public item that this page lacks, other than the forms that its language requires of a type, such as releasing its resources (*Dispose*, *Close*), its text form (*ToString*, *String*) and its equality (*Equals*, *hashCode*).
 
-An SDK implements only the generic, game-agnostic core of the package manager: package identifiers, SemVer and game version matching, archives and Git remotes, *lip.toml* and *state.json*, configuration, host interfaces, and transactional workspace operations supporting built-in *"self"* and *"zip"* assets. All application- and game-specific behavior—handling *"mcmod"*, *"mcpack"*, *"mcaddon"*, *"mcworld"* or any other non-built-in asset type, resolving third-party sources (such as CurseForge) and local content packages, browsing the catalogue (*lip-catalog*(7)), editing mod configurations or server files, exporting modpacks and writing mod load order (*lip-modorder*(5))—belongs to the host application, integrating with the SDK through *host.AssetHandler* and *host.SourceProvider*.
+An SDK implements only the generic, game-agnostic core of the package manager: package identifiers, SemVer and game version matching, archives and Git remotes, *lip.toml* and *state.json*, configuration, host interfaces, and transactional workspace operations supporting built-in *"self"* and *"zip"* assets. All application- and game-specific behavior—handling *"mcmod"*, *"mcpack"*, *"mcaddon"*, *"mcworld"* or any other non-built-in asset type, resolving third-party sources (such as CurseForge) and local content packages, browsing the catalogue (*lip-catalog*(7)), editing mod configurations or server files, exporting modpacks and writing mod load order (*lip-modorder*(5))—belongs to the host application, integrating with the SDK through *host.AssetHandler* and *host.SourceProvider*. The host also stores the configuration, behind *host.ConfigProvider*.
 
 ## Terms
 
@@ -178,7 +178,7 @@ A failure of an operation has a *code*, one of the 30 codes below, and a message
 |  *ERR\_PKG\_INTERRUPTED*
 :  recovering an interrupted operation fails, and *.lip/journal* is kept (*journal*(5), "Recovery"). A dry run that finds *.lip/journal* does not fail: it reports it and plans with the workspace as it is (*lip*(1), "Dry run").
 |  *ERR\_PKG\_INVALID\_ARGUMENT*
-:  a package argument or a request is not valid (*lip*(1), "Package arguments"; *lip-package*(7), "Sources").
+:  a package argument or a request is not valid (*lip*(1), "Package arguments"; *lip-package*(7), "Sources"), or a key, a scope or a value of the configuration is not valid (*lip-config*(1)).
 |  *ERR\_PKG\_INVALID\_PACKAGE*
 :  an archive is not a package, or its package file is not valid (*lip.toml*(5); *lip-package*(7), "Terms"), or a key of its *deps* is not valid (*lip-package*(7), "Dependency kinds").
 |  *ERR\_PKG\_INVALID\_STATE*
@@ -377,7 +377,7 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 [[ *Item*
 :[ *Defined by*
 |  *Scope: "user" \| "workspace"*; *config.open(host: Host, workspace: path?) → ConfigStore*
-:  The configuration files of the two scopes, the user one below the config directory that the host gives.
+:  The configuration of the two scopes, as *Host.configProvider* stores it ("Configuration of the host"); without a *workspace*, only that of the user.
 |  *async ConfigStore.get(scope: Scope, key: string) → string?*, *async ConfigStore.list(scope: Scope) → [Setting]*, *async ConfigStore.set(scope: Scope, key: string, value: string)*, *async ConfigStore.delete(scope: Scope, key: string)*; *Setting { key: string, value: string? }*
 :  *lip-config*(1).
 |  *config.language*, *config.runHooks*, *config.restart*, *config.githubProxy*
@@ -405,9 +405,9 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  Request and response types of *AssetHandler* ("Host interfaces").
 |  *SourceQuery { location: string, variant: string, side: string, platform: string, gameVersion: GameVersion? }*, *ProvidedVersion { version: string }*, *ProvidedPackage { manifest: bytes, archive: ArchiveReader?, localStore: bool, contentType: string?, name: string? }*
 :  Request and response types of *SourceProvider* ("Host interfaces").
-|  *Host { gameProvider: GameProvider?, commandRunner: CommandRunner?, reporter: Reporter?, confirmer: Confirmer?, assetHandler: AssetHandler?, sourceProvider: SourceProvider?, environment: Environment }*
+|  *Host { gameProvider: GameProvider?, commandRunner: CommandRunner?, reporter: Reporter?, confirmer: Confirmer?, assetHandler: AssetHandler?, sourceProvider: SourceProvider?, configProvider: ConfigProvider?, environment: Environment }*
 :  The bundle of host interfaces passed to operations; in C#, *HostServices*.
-|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *AssetHandler*, *SourceProvider*, *Environment*, *Unattended*
+|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *AssetHandler*, *SourceProvider*, *ConfigProvider*, *Environment*, *Unattended*
 :  "Host interfaces" and "Unattended hosts".
 
 *engine*: the workspace operations of either side (*lip-workspace*(7)).
@@ -441,9 +441,16 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 |  *async Engine.cacheClean()*, *async Engine.cacheSize() → int*
 :  *lip-cache*(1); the bytes of the files of the cache.
 
+*Configuration of an operation*
+
+*Engine.plan*, *Engine.install*, *Engine.update*, *Engine.uninstall*, *Engine.planSetup* and *Engine.setup* follow the user configuration as it is when they start; the other operations do not read it. When it cannot be read, they fail, changing nothing.
+
+- *github\_proxy*: *EngineOptions.githubProxy* takes its place when it is present, *""* being direct. When it is absent, GitHub requests are sent as *config.toml*(5), *github\_proxy* defines, or directly when *Host.configProvider* is absent.
+- *run\_hooks*: with *false*, no hook command runs, as with *ignoreScripts*.
+
 *Workspace setup*
 
-*Engine.planSetup* and *Engine.setup* carry out *lip-setup*(1) as a single atomic workspace transaction. Given a *SetupRequest*, the engine chooses the game version and loader version per *lip-setup*(1) ("The loader", "The game version"), resolves all kept explicitly-installed packages together with *extraRequests*, and identifies in *SetupPlan.leftOut* any incompatible explicitly-installed kept packages that cannot coexist with the requested game, loader and *extraRequests*. *Engine.planSetup* changes nothing and calls neither *Confirmer.confirmGame* nor *Confirmer.confirmHooks*. *Engine.setup* never prompts about *leftOut* packages: a host that asks the user before dropping incompatible kept packages calls *Engine.planSetup* first, confirms *leftOut* with the user, and only then calls *Engine.setup*. When *Engine.setup* needs to install or change the game, it asks *Confirmer.confirmGame* before changing anything and installs the game through *GameProvider.install* before the package transaction; when declined, it fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED*, changing nothing. Hook commands follow *options.ignoreScripts* and *Confirmer.confirmHooks*, and *options.dryRun* changes nothing without calling *Confirmer*.
+*Engine.planSetup* and *Engine.setup* carry out *lip-setup*(1) as a single atomic workspace transaction. Given a *SetupRequest*, the engine chooses the game version and loader version per *lip-setup*(1) ("The loader", "The game version"), resolves all kept explicitly-installed packages together with *extraRequests*, and identifies in *SetupPlan.leftOut* any incompatible explicitly-installed kept packages that cannot coexist with the requested game, loader and *extraRequests*. *Engine.planSetup* changes nothing and calls neither *Confirmer.confirmGame* nor *Confirmer.confirmHooks*. *Engine.setup* never prompts about *leftOut* packages: a host that asks the user before dropping incompatible kept packages calls *Engine.planSetup* first, confirms *leftOut* with the user, and only then calls *Engine.setup*. When *Engine.setup* needs to install or change the game, it asks *Confirmer.confirmGame* before changing anything and installs the game through *GameProvider.install* before the package transaction; when declined, it fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED*, changing nothing. Hook commands follow *run\_hooks*, *options.ignoreScripts* and *Confirmer.confirmHooks*, and *options.dryRun* changes nothing without calling *Confirmer*.
 
 *Local package ownership*
 
@@ -474,9 +481,22 @@ A host implements these interfaces, and gives them to the SDK; an SDK has no imp
 |  *SourceProvider*
 :  *handlesLocation(location: string) → bool*; *async listVersions(query: SourceQuery) → [ProvidedVersion]*; *async readPackage(query: SourceQuery, version: string) → ProvidedPackage*; *async readLocal(path: path, side: string, platform: string) → ProvidedPackage?*
 :  Provider for third-party remote sources (such as *curseforge.com/<project>*) and local content packages (such as *.mcmod*, *.mcpack*, *.mcaddon*, *.mcworld*). For any remote location where *handlesLocation* returns *true*, the SDK queries *listVersions* and *readPackage* instead of a git remote and records no *commit* in *state.json*. For local paths that the SDK does not recognize as a local package file (*\*.toml*), modpack file (*\*.mcmodpack*) or LeviMC package (*lip.toml* or *tooth.json* at root), the SDK calls *readLocal*; when it returns a *ProvidedPackage* with *localStore* true, the SDK stores its archive in *.lip/local/<sha256>* ("Local content").
+|  *ConfigProvider*
+:  *async get(workspace: path?, key: string) → string?*; *async list(workspace: path?) → {string: string}*; *async set(workspace: path?, key: string, value: string)*; *async delete(workspace: path?, key: string)*
+:  The configuration as the host stores it: that of the user when *workspace* is absent, and otherwise that of the workspace *workspace* ("Configuration of the host"). *get* returns absent for a key without a stored value, and *delete* of such a key succeeds. It must be safe to call from several threads.
 |  *Environment*
-:  *appName: string*, *userAgent: string*, *platform: string*, *configDir: path*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
+:  *appName: string*, *userAgent: string*, *platform: string*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
 :  What the SDK knows of the system through its host: the name of the host in messages, the User-Agent of its HTTP requests, the platform of the system, the directories of *lip-userspace*(7) or those of the host, the time zone and the locales of the user, the proxy of the system, the environment variables, and the HTTP transport (Go *http.RoundTripper*, C# *HttpMessageHandler*, Java *okhttp3.OkHttpClient*, since Android API 28, the lowest that the Java SDK supports, has no *java.net.http*) that sends every HTTP request of the SDK.
+
+*Configuration of the host*
+
+An SDK reads and changes the configuration only through *Host.configProvider*; it uses no configuration file. The keys, their scopes, values and defaults are those of *config.toml*(5), a boolean being *"true"* or *"false"*.
+
+- A key that is not one of the scope, a value that is not valid, and the workspace scope without a workspace fail before the *ConfigProvider* is called: with *ERR\_PKG\_INVALID\_GITHUB\_PROXY* for a value of *github\_proxy*, and otherwise with *ERR\_PKG\_INVALID\_ARGUMENT*.
+- A stored value that is not valid counts as none, and the *Reporter* gets a warning that names the key and not the value. Stored keys that are not keys of the scope are ignored.
+- When *Host.configProvider* is absent, no key has a stored value, and *ConfigStore.set* and *ConfigStore.delete* fail with *ERR\_PKG\_OPERATION\_FAILED*.
+
+*tests/sdk/conformance/config/cases.json* holds these cases, and those of *github\_proxy* in "Configuration of an operation".
 
 *Unattended hosts*
 
