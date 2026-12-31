@@ -13,7 +13,7 @@ import (
 )
 
 // HasJournal reports whether an interrupted operation left .lip/journal in the
-// workspace (protocol/journal.5.scd).
+// workspace (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
 func (e *Engine) HasJournal(ctx context.Context) (bool, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
@@ -24,7 +24,7 @@ func (e *Engine) HasJournal(ctx context.Context) (bool, error) {
 }
 
 // Recover acquires the workspace lock and recovers an interrupted operation
-// (protocol/journal.5.scd, "Recovery").
+// (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
 func (e *Engine) Recover(ctx context.Context) error {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

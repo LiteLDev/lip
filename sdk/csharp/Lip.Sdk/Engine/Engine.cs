@@ -155,15 +155,16 @@ public sealed class Engine {
   public Task<GameVersion?> GameAsync(CancellationToken cancellationToken = default) =>
       Run(s => s.Game(cancellationToken), cancellationToken);
 
-  /// Whether an interrupted operation left .lip/journal in the workspace (protocol/journal.5.scd).
+  /// Whether an interrupted operation left .lip/journal in the workspace
+  /// (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
   public Task<bool> HasJournalAsync(CancellationToken cancellationToken = default) =>
       Run(s => {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(s.HasJournal());
       }, cancellationToken);
 
-  /// Acquires the workspace lock and recovers an interrupted operation (protocol/journal.5.scd,
-  /// "Recovery").
+  /// Acquires the workspace lock and recovers an interrupted operation
+  /// (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
   public Task RecoverAsync(CancellationToken cancellationToken = default) =>
       Run(async s => { _ = await s.Recover(cancellationToken); }, cancellationToken);
 

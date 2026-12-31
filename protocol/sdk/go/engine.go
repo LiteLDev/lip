@@ -1,15 +1,7 @@
-// The public API of the Go SDK of lip: this file is normative. It declares
-// every exported identifier of this package that the SDK promises, with its
-// exact signature; an identifier of the package that is not declared here is
-// not part of the API (protocol/lip-protocol.7.scd). What the declarations do is
-// defined by protocol/lip-sdk.3.scd and the other pages of protocol/.
-//
-// This is an interface stub, not code: every function and method body is
-// { panic("stub") }, struct types list only their exported fields, and this
-// file is not part of any Go build (protocol/ has no go.mod).
+// The declarations of the lip SDK for Go. What they do is defined by
+// protocol/lip-sdk.3.scd.
 
-// Package engine carries out the workspace operations of either side
-// (protocol/lip-sdk.3.scd, "engine"; protocol/lip-workspace.7.scd; protocol/lip-setup.1.scd).
+// Package engine carries out the workspace operations of either side.
 package engine // import "github.com/LiteLDev/lip/sdk/go/engine"
 
 import (
@@ -20,9 +12,8 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
-// EngineOptions configures the environment of an Engine (protocol/lip-sdk.3.scd,
-// "engine"): Side is "server" or "client". Concurrent lets operations on one
-// workspace overlap (protocol/lip-sdk.3.scd, "Concurrent operations").
+// EngineOptions configures the environment of an Engine: Side is "server" or
+// "client". Concurrent lets operations on one workspace overlap.
 type EngineOptions struct {
 	Side               string   `json:"side"`
 	Platform           string   `json:"platform"`
@@ -32,17 +23,15 @@ type EngineOptions struct {
 	Concurrent         bool     `json:"concurrent,omitempty"`
 }
 
-// OperationOptions configures Install, Update, Uninstall and Setup
-// (protocol/lip-sdk.3.scd, "engine").
+// OperationOptions configures Install, Update, Uninstall and Setup.
 type OperationOptions struct {
 	DryRun         bool `json:"dryRun"`
 	IgnoreScripts  bool `json:"ignoreScripts"`
 	NoDependencies bool `json:"noDependencies"`
 }
 
-// PlannedPackage is one planned package or game change (protocol/lip-sdk.3.scd,
-// "engine", PlannedPackage): Action is "install", "uninstall", "replace" or
-// "mark".
+// PlannedPackage is one planned package or game change: Action is "install",
+// "uninstall", "replace" or "mark".
 type PlannedPackage struct {
 	Identity      string                `json:"identity"`
 	Version       string                `json:"version"`
@@ -51,9 +40,7 @@ type PlannedPackage struct {
 	Game          *versions.GameVersion `json:"game,omitempty"`
 }
 
-// SetupRequest requests a single-transaction atomic workspace setup
-// (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup"): Build is "",
-// "windows" or "linux".
+// SetupRequest requests a workspace setup: Build is "", "windows" or "linux".
 type SetupRequest struct {
 	Game          *string  `json:"game,omitempty"`
 	Build         string   `json:"build"`
@@ -62,23 +49,22 @@ type SetupRequest struct {
 	ExtraRequests []string `json:"extraRequests"`
 }
 
-// SetupPlan is returned by Engine.PlanSetup (protocol/lip-sdk.3.scd, "Workspace
-// setup"): Packages are the planned changes and LeftOut are identities of
-// incompatible explicitly-installed kept packages that would be uninstalled.
+// SetupPlan is returned by Engine.PlanSetup: Packages are the planned changes
+// and LeftOut are identities of incompatible explicitly-installed kept packages
+// that would be uninstalled.
 type SetupPlan struct {
 	Packages []PlannedPackage `json:"packages"`
 	LeftOut  []string         `json:"leftOut"`
 }
 
 // InstalledList splits installed packages into explicit and implicit
-// "<identity>@<version>" lists (protocol/lip-list.1.scd).
+// "<identity>@<version>" lists.
 type InstalledList struct {
 	Explicit []string `json:"explicit"`
 	Implicit []string `json:"implicit"`
 }
 
-// InstalledPackage is an installed package read from the state file
-// (protocol/lip-sdk.3.scd, "engine").
+// InstalledPackage is an installed package read from the state file.
 type InstalledPackage struct {
 	Identity    string                     `json:"identity"`
 	ID          string                     `json:"id"`
@@ -94,8 +80,7 @@ type InstalledPackage struct {
 	AssetData   map[string]json.RawMessage `json:"assetData,omitempty"`
 }
 
-// LocalPackage is a content package read from a local path by Engine.ReadLocal
-// (protocol/lip-sdk.3.scd, "engine").
+// LocalPackage is a content package read from a local path by Engine.ReadLocal.
 type LocalPackage struct {
 	ID       string `json:"id"`
 	Version  string `json:"version"`
@@ -106,11 +91,10 @@ type LocalPackage struct {
 }
 
 // Open opens an Engine for workspace in the environment of options with host
-// interfaces h (protocol/lip-sdk.3.scd, "engine").
+// interfaces h.
 func Open(workspace string, options EngineOptions, h host.Host) (*Engine, error) { panic("stub") }
 
-// Engine executes workspace operations on one workspace (protocol/lip-sdk.3.scd,
-// "engine"; protocol/lip-workspace.7.scd).
+// Engine executes workspace operations on one workspace.
 type Engine struct {
 	// contains filtered or unexported fields
 }
@@ -124,81 +108,74 @@ func (e *Engine) Plan(ctx context.Context, requests []string, update bool) ([]Pl
 	panic("stub")
 }
 
-// Install installs requests (protocol/lip-install.1.scd).
+// Install installs requests.
 func (e *Engine) Install(ctx context.Context, requests []string, options OperationOptions) error {
 	panic("stub")
 }
 
 // Update updates requests, or all explicitly installed packages when requests
-// is empty (protocol/lip-update.1.scd).
+// is empty.
 func (e *Engine) Update(ctx context.Context, requests []string, options OperationOptions) error {
 	panic("stub")
 }
 
-// Uninstall uninstalls requests (protocol/lip-uninstall.1.scd).
+// Uninstall uninstalls requests.
 func (e *Engine) Uninstall(ctx context.Context, requests []string, options OperationOptions) error {
 	panic("stub")
 }
 
-// PlanSetup computes the single-transaction atomic setup plan without
-// modifying the workspace and without calling Confirmer (protocol/lip-setup.1.scd;
-// protocol/lip-sdk.3.scd, "Workspace setup").
+// PlanSetup computes the setup plan without modifying the workspace and without
+// calling Confirmer.
 func (e *Engine) PlanSetup(ctx context.Context, request SetupRequest) (*SetupPlan, error) {
 	panic("stub")
 }
 
-// Setup carries out a single-transaction atomic workspace setup
-// (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup"). Host confirms
-// SetupPlan.LeftOut from PlanSetup before calling; Confirmer.ConfirmGame is
-// asked before installing or changing the game.
+// Setup carries out a workspace setup. Host confirms SetupPlan.LeftOut from
+// PlanSetup before calling; Confirmer.ConfirmGame is asked before installing or
+// changing the game.
 func (e *Engine) Setup(ctx context.Context, request SetupRequest, options OperationOptions) error {
 	panic("stub")
 }
 
 // List returns explicitly and implicitly installed packages as
-// "<identity>@<version>" (protocol/lip-list.1.scd).
+// "<identity>@<version>".
 func (e *Engine) List(ctx context.Context) (*InstalledList, error) { panic("stub") }
 
-// Packages returns installed packages from the state file in installation order.
+// Packages returns installed packages from the state file in installation
+// order.
 func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) { panic("stub") }
 
-// Game returns the game of the workspace, or nil when none is installed
-// (protocol/lip-workspace.7.scd, "The game").
+// Game returns the game of the workspace, or nil when none is installed.
 func (e *Engine) Game(ctx context.Context) (*versions.GameVersion, error) { panic("stub") }
 
-// HasJournal reports whether an interrupted operation left .lip/journal in the
-// workspace (protocol/journal.5.scd).
+// HasJournal reports whether an interrupted operation needs recovery.
 func (e *Engine) HasJournal(ctx context.Context) (bool, error) { panic("stub") }
 
-// Recover acquires the workspace lock and recovers an interrupted operation
-// (protocol/journal.5.scd, "Recovery").
+// Recover recovers an interrupted operation.
 func (e *Engine) Recover(ctx context.Context) error { panic("stub") }
 
 // Adopt delegates unowned content discovery to Host.AssetHandler.ScanUnowned
-// and records adopted packages in state.json (protocol/lip-workspace.7.scd,
-// "Adoption").
+// and records adopted packages in state.json.
 func (e *Engine) Adopt(ctx context.Context) ([]string, error) { panic("stub") }
 
 // ReadLocal reads a local path as a content package through
-// Host.SourceProvider.ReadLocal (protocol/lip-sdk.3.scd, "engine").
+// Host.SourceProvider.ReadLocal.
 func (e *Engine) ReadLocal(ctx context.Context, path string) (*LocalPackage, error) {
 	panic("stub")
 }
 
 // Store keeps a content package archive at <workspace>/.lip/local/<sha256> and
-// returns its absolute path (protocol/lip-sdk.3.scd, "Local content").
+// returns its absolute path.
 func (e *Engine) Store(ctx context.Context, pkg *LocalPackage) (string, error) { panic("stub") }
 
 // ReleaseLocalOwner drops the state record of a droppable locally-sourced
-// package owning files under pathPrefix without touching workspace files
-// (protocol/lip-sdk.3.scd, "Local package ownership").
+// package owning files under pathPrefix without touching workspace files.
 func (e *Engine) ReleaseLocalOwner(ctx context.Context, pathPrefix string) (bool, error) {
 	panic("stub")
 }
 
-// CacheClean deletes the cache directory (protocol/lip-cache.1.scd).
+// CacheClean deletes the cache directory.
 func (e *Engine) CacheClean(ctx context.Context) error { panic("stub") }
 
-// CacheSize returns the total size in bytes of files in the cache directory
-// (protocol/lip-cache.1.scd).
+// CacheSize returns the total size in bytes of files in the cache directory.
 func (e *Engine) CacheSize(ctx context.Context) (int64, error) { panic("stub") }

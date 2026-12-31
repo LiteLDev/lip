@@ -28,7 +28,7 @@ The game and the loader are those of *lip-setup*(1), "Terms".
 
 A package argument whose source is a remote repository whose location is one of the game sources, *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* (*lip-setup*(1), "Terms"), compared ASCII case-insensitively, names the game, which is not a package (*lip-package*(7), "The game"): the command fails before anything changes, and its message should name *lip setup*.
 
-When the workspace has no game, *lip install* installs only a modpack: when no package argument is a pack ("Setting up"), the command fails before anything changes, whatever the package arguments name (a mod, a package of the loader source, or any other package), and its message should name *lip setup*, and installing a modpack.
+When the workspace has no game, *lip install* installs only a modpack: when no package argument is a pack ("Setting up"), the command fails before anything changes, and its message should name *lip setup*, and installing a modpack.
 
 ## Setting up
 
@@ -43,9 +43,7 @@ When a package argument is a pack, *lip install* is carried out as a setup (*lip
 	- when the pack has no loader dependency: no loader, and the first of the game versions of the build (*lip-setup*(1), "Terms") that is in R\_game; when there is none, the command fails;
 	- otherwise: the loader version and the game version of the first pair (L, G) — searching the candidates L of Resolve(*github.com/LiteLDev/LeviLamina*, R\_loader, environment) in order, and for each L taking the first of the game versions G of the build that is in R\_game and that L fits — that exists; when none exists, the command fails.
 
-So *lip install* changes the game only in the setup of a pack, as *lip-setup*(1) defines it; in a workspace that has a game, that setup keeps it when it satisfies the pack.
-
-*--accept-eula* is that of *lip setup*.
+In a workspace that has a game, the setup keeps it when it satisfies the pack.
 
 # OPTIONS
 
@@ -65,7 +63,7 @@ See *lip*(1), ENVIRONMENT.
 
 # FILES
 
-- *.lip/state.json*, *.lip/journal*, *.lip/lock* and the installed files in the workspace: *lip-workspace*(7).
+- *.lip* and the installed files in the workspace: *lip-workspace*(7).
 
 # EXAMPLES
 

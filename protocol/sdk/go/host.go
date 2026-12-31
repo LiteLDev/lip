@@ -1,17 +1,9 @@
-// The public API of the Go SDK of lip: this file is normative. It declares
-// every exported identifier of this package that the SDK promises, with its
-// exact signature; an identifier of the package that is not declared here is
-// not part of the API (protocol/lip-protocol.7.scd). What the declarations do is
-// defined by protocol/lip-sdk.3.scd and the other pages of protocol/.
-//
-// This is an interface stub, not code: every function and method body is
-// { panic("stub") }, struct types list only their exported fields, and this
-// file is not part of any Go build (protocol/ has no go.mod).
+// The declarations of the lip SDK for Go. What they do is defined by
+// protocol/lip-sdk.3.scd.
 
 // Package host defines the host interfaces, Progress, HookConfirmation,
 // ArchiveReader, AssetHandler, SourceProvider and Unattended confirmer passed
-// explicitly to SDK operations (protocol/lip-sdk.3.scd, "host", "Host interfaces",
-// "Progress").
+// explicitly to SDK operations.
 package host // import "github.com/LiteLDev/lip/sdk/go/host"
 
 import (
@@ -24,8 +16,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
-// ProgressStage identifies the phase measured by a Progress record
-// (protocol/lip-sdk.3.scd, "Progress").
+// ProgressStage identifies the phase measured by a Progress record.
 type ProgressStage string
 
 const (
@@ -40,8 +31,7 @@ const (
 	StageCacheClean ProgressStage = "cache_clean"
 )
 
-// ProgressUnit identifies what Current and Total count in a Progress record
-// (protocol/lip-sdk.3.scd, "Progress").
+// ProgressUnit identifies what Current and Total count in a Progress record.
 type ProgressUnit string
 
 const (
@@ -53,8 +43,7 @@ const (
 	UnitCommands ProgressUnit = "commands"
 )
 
-// Progress is one measured progress record reported to Reporter
-// (protocol/lip-sdk.3.scd, "Progress").
+// Progress is one measured progress record reported to Reporter.
 type Progress struct {
 	ID      string        `json:"id"`
 	Stage   ProgressStage `json:"stage"`
@@ -65,8 +54,7 @@ type Progress struct {
 	Done    bool          `json:"done"`
 }
 
-// HookConfirmation describes a package whose hook commands need confirmation
-// (protocol/lip-workspace.7.scd, "Confirming hook commands").
+// HookConfirmation describes a package whose hook commands need confirmation.
 type HookConfirmation struct {
 	Identity  string   `json:"identity"`
 	Version   string   `json:"version"`
@@ -75,7 +63,7 @@ type HookConfirmation struct {
 }
 
 // ArchiveReader is a read-only archive interface exchanged between the SDK and
-// host interfaces (protocol/lip-sdk.3.scd, "host").
+// host interfaces.
 type ArchiveReader interface {
 	Files() []string
 	Open(ctx context.Context, file string) ([]byte, error)
@@ -83,15 +71,14 @@ type ArchiveReader interface {
 }
 
 // StreamArchiveReader is an optional ArchiveReader that gives the content of a
-// file as a stream of the bytes Open returns; the caller closes it
-// (protocol/lip-sdk.3.scd, "host").
+// file as a stream of the bytes Open returns; the caller closes it.
 type StreamArchiveReader interface {
 	ArchiveReader
 	OpenStream(ctx context.Context, file string) (io.ReadCloser, error)
 }
 
 // AssetPlanRequest is passed to AssetHandler.PlanInstall during early
-// validation (protocol/lip-sdk.3.scd, "Host interfaces").
+// validation.
 type AssetPlanRequest struct {
 	Workspace       string          `json:"workspace"`
 	PackageIdentity string          `json:"packageIdentity"`
@@ -102,8 +89,7 @@ type AssetPlanRequest struct {
 	ExistingState   json.RawMessage `json:"existingState,omitempty"`
 }
 
-// PlannedWrite is one file write planned by AssetHandler.PlanInstall
-// (protocol/lip-sdk.3.scd, "Host interfaces").
+// PlannedWrite is one file write planned by AssetHandler.PlanInstall.
 type PlannedWrite struct {
 	Dest          string        `json:"dest"`
 	SourceArchive ArchiveReader `json:"-"`
@@ -113,8 +99,7 @@ type PlannedWrite struct {
 	SkipIfExists  bool          `json:"skipIfExists"`
 }
 
-// AssetPlanResult is returned by AssetHandler.PlanInstall (protocol/lip-sdk.3.scd,
-// "Host interfaces").
+// AssetPlanResult is returned by AssetHandler.PlanInstall.
 type AssetPlanResult struct {
 	Writes []PlannedWrite  `json:"writes"`
 	State  json.RawMessage `json:"state,omitempty"`
@@ -129,8 +114,7 @@ type PackageAssetState struct {
 	AssetData  map[string]json.RawMessage `json:"assetData,omitempty"`
 }
 
-// AssetFinalizeRequest is passed to AssetHandler.FinalizeAssets inside the
-// active transaction before commit (protocol/lip-sdk.3.scd, "Host interfaces").
+// AssetFinalizeRequest is passed to AssetHandler.FinalizeAssets.
 type AssetFinalizeRequest struct {
 	Workspace   string              `json:"workspace"`
 	Installed   []PackageAssetState `json:"installed"`
@@ -138,14 +122,13 @@ type AssetFinalizeRequest struct {
 }
 
 // FileWrite is one journaled file write returned by
-// AssetHandler.FinalizeAssets (protocol/lip-sdk.3.scd, "Host interfaces").
+// AssetHandler.FinalizeAssets.
 type FileWrite struct {
 	Path    string `json:"path"`
 	Content []byte `json:"-"`
 }
 
-// UnownedScanRequest is passed to AssetHandler.ScanUnowned during Engine.Adopt
-// (protocol/lip-sdk.3.scd, "Host interfaces").
+// UnownedScanRequest is passed to AssetHandler.ScanUnowned during Engine.Adopt.
 type UnownedScanRequest struct {
 	Workspace string              `json:"workspace"`
 	Side      string              `json:"side"`
@@ -154,7 +137,7 @@ type UnownedScanRequest struct {
 }
 
 // AdoptedContent is one unowned content item returned by
-// AssetHandler.ScanUnowned (protocol/lip-sdk.3.scd, "Host interfaces").
+// AssetHandler.ScanUnowned.
 type AdoptedContent struct {
 	ID              string                     `json:"id"`
 	Version         string                     `json:"version"`
@@ -169,8 +152,7 @@ type AdoptedContent struct {
 }
 
 // AssetHandler handles non-built-in asset types (any asset type other than
-// "self" and "zip") in two transactional phases and discovers unowned content
-// during Engine.Adopt (protocol/lip-sdk.3.scd, "Host interfaces").
+// "self" and "zip") and discovers unowned content during Engine.Adopt.
 type AssetHandler interface {
 	Handles(assetType string) bool
 	PlanInstall(ctx context.Context, req AssetPlanRequest) (*AssetPlanResult, error)
@@ -179,7 +161,7 @@ type AssetHandler interface {
 }
 
 // SourceQuery identifies a remote source location and workspace environment for
-// SourceProvider (protocol/lip-sdk.3.scd, "Host interfaces").
+// SourceProvider.
 type SourceQuery struct {
 	Location    string                `json:"location"`
 	Variant     string                `json:"variant"`
@@ -189,13 +171,13 @@ type SourceQuery struct {
 }
 
 // ProvidedVersion is one candidate version returned by
-// SourceProvider.ListVersions (protocol/lip-sdk.3.scd, "Host interfaces").
+// SourceProvider.ListVersions.
 type ProvidedVersion struct {
 	Version string `json:"version"`
 }
 
 // ProvidedPackage is a synthetic package returned by SourceProvider.ReadPackage
-// or SourceProvider.ReadLocal (protocol/lip-sdk.3.scd, "Host interfaces").
+// or SourceProvider.ReadLocal.
 type ProvidedPackage struct {
 	Manifest    []byte        `json:"-"`
 	Archive     ArchiveReader `json:"-"`
@@ -205,8 +187,7 @@ type ProvidedPackage struct {
 }
 
 // SourceProvider resolves third-party remote sources (such as CurseForge) and
-// local content packages not natively recognized by the core SDK
-// (protocol/lip-sdk.3.scd, "Host interfaces").
+// local content packages not natively recognized by the core SDK.
 type SourceProvider interface {
 	HandlesLocation(location string) bool
 	ListVersions(ctx context.Context, query SourceQuery) ([]ProvidedVersion, error)
@@ -214,16 +195,14 @@ type SourceProvider interface {
 	ReadLocal(ctx context.Context, path, side, platform string) (*ProvidedPackage, error)
 }
 
-// GameProvider provides and installs the game of a workspace
-// (protocol/lip-sdk.3.scd, "Host interfaces"). The SDK never uninstalls the game.
+// GameProvider provides and installs the game of a workspace. The SDK never
+// uninstalls the game.
 type GameProvider interface {
 	Installed(ctx context.Context, workspace string) (*versions.GameVersion, error)
 	Install(ctx context.Context, workspace string, version versions.GameVersion, build string, progress Reporter) error
 }
 
-// CommandRunner runs hook commands in a workspace for the SDK
-// (protocol/lip-sdk.3.scd, "Host interfaces"; protocol/lip-workspace.7.scd, "Running
-// programs").
+// CommandRunner runs hook commands in a workspace for the SDK.
 type CommandRunner interface {
 	Run(ctx context.Context, directory, command string, env map[string]string, output Reporter) (int, error)
 }
@@ -238,21 +217,18 @@ type Reporter interface {
 	Progress(record Progress)
 }
 
-// Confirmer asks the user before running hooks or installing/changing the game
-// (protocol/lip-sdk.3.scd, "Host interfaces").
+// Confirmer asks the user before running hooks or installing/changing the game.
 type Confirmer interface {
 	ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error)
 	ConfirmGame(ctx context.Context, current *versions.GameVersion, wanted versions.GameVersion) (bool, error)
 }
 
 // Unattended is the ready-made Confirmer for hosts that can ask nobody and
-// assume yes (protocol/lip-sdk.3.scd, "Unattended hosts"): ConfirmHooks answers
-// true and ConfirmGame answers false.
+// assume yes: ConfirmHooks answers true and ConfirmGame answers false.
 var Unattended Confirmer
 
-// Environment tells the SDK about the host system (protocol/lip-sdk.3.scd, "Host
-// interfaces"). The SDK reads no system directory, environment variable,
-// setting or proxy directly.
+// Environment tells the SDK about the host system. The SDK reads no system
+// directory, environment variable, setting or proxy directly.
 type Environment interface {
 	AppName() string
 	UserAgent() string
@@ -268,8 +244,7 @@ type Environment interface {
 	Transport() http.RoundTripper
 }
 
-// Host bundles the host interfaces passed explicitly to SDK operations
-// (protocol/lip-sdk.3.scd, "host").
+// Host bundles the host interfaces passed explicitly to SDK operations.
 type Host struct {
 	GameProvider   GameProvider
 	CommandRunner  CommandRunner

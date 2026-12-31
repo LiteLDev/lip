@@ -1,2 +1,2 @@
-/** Module {@code versions}: SemVer versions, version ranges and game versions (protocol/lip-sdk.3.scd). */
+/** Module {@code versions}: SemVer versions, version ranges and game versions. */
 package org.levimc.lip.versions;

@@ -141,7 +141,7 @@ internal sealed class BlobStream(Blob blob, long start, long length) : Stream {
 }
 
 /// Keeps the content of an operation: small content in memory, large content in files, which
-/// are &lt;N&gt;.tmp files of the cache directory (protocol/lip-userspace.7.scd, "Cache") deleted
+/// are &lt;N&gt;.tmp files of the cache directory (sdk/INTERNALS.md, "Cache") deleted
 /// when they are closed.
 internal sealed class BlobStore(IFileSystem fs, string cacheDirectory) {
   public const long DefaultLargeFrom = 8L << 20;

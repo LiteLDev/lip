@@ -33,7 +33,7 @@ A *setup* is a workspace operation (*lip*(1), "Workspace operations") for a game
 - the request that made each *kept package*: each explicitly installed package other than the loader, by the source it records;
 - the requests of the package arguments of *lip install* (*lip-install*(1)), when it carries out the setup.
 
-A setup may change the game (*lip-workspace*(7), "The game"). When the workspace has a game of G and of the build B, the setup keeps it. Otherwise its new game is the build of G of B (*lip-package*(7), "The server"), which *lip* installs, replacing the game that the workspace has, before the setup changes anything else: *lip*, as the host, agrees to change the game (*lip-workspace*(7), "The game") when the user accepts the license ("The license"): asking that question is its answer to *Confirmer.confirmGame* (*lip-sdk*(3), "Host interfaces").
+A setup may change the game (*lip-workspace*(7), "The game"). When the workspace has a game of G and of the build B, the setup keeps it. Otherwise its new game is the build of G of B (*lip-package*(7), "The server"), installed once the user accepts the license ("The license").
 
 The setup fails before anything changes when B is *linux* and the setup has a loader, when G is not a game version of B, and when the setup has a loader and the first candidate of Resolve(loader request) does not exist or does not fit G.
 
@@ -49,9 +49,9 @@ When the workspace already has the loader of the setup, of the same identity and
 
 ## The loader
 
-Without *--loader*, the setup has no loader, whatever the build: a workspace gets the loader only when the user asks for it, or when the pack that *lip install* sets up depends on it (*lip-install*(1), "Setting up"). *--no-loader* says so explicitly.
+Without *--loader*, or with *--no-loader*, the setup has no loader.
 
-*<LOADER>* is *levilamina* or *levilamina@<VERSION>*, compared ASCII case-insensitively before the *@*. *levilamina@V* gives the loader version V. *levilamina* gives the version of the loader for G that the file of LeviLamina in the catalogue tells (*lip-catalog*(7), "Compatibility of the server"), read as *lip-catalog*(7), "Files" defines: the newest version of LeviLamina that is not a prerelease and is for G, and otherwise the newest prerelease that is. When there is none, or the file cannot be read, the command fails before anything changes. The package of the loader version is then obtained from the loader source, as for *levilamina@V*.
+*<LOADER>* is *levilamina* or *levilamina@<VERSION>*, compared ASCII case-insensitively before the *@*. *levilamina@V* gives the loader version V. *levilamina* gives the version of the loader for G that the file of LeviLamina in the catalogue tells (*lip-catalog*(7), "Compatibility of the server"), read as *lip-catalog*(7), "Files" defines: the newest version of LeviLamina that is not a prerelease and is for G, and otherwise the newest prerelease that is. When there is none, or the file cannot be read, the command fails before anything changes.
 
 ## The game version
 
@@ -59,9 +59,9 @@ With *--game*, the game version G is its value. Without it:
 
 - without a loader, G is the first of the game versions of B that is not a prerelease: the newest version of the game that has a build for B;
 - with the loader *levilamina@V*, G is the first of the game versions of B that satisfies R, R the range of the game dependency of the first candidate of Resolve(*github.com/LiteLDev/LeviLamina@V*, any version, environment);
-- with the loader *levilamina*, G and the loader version V are those of the first pair (V, G) found by searching the versions V of LeviLamina of its file in the catalogue (*lip-catalog*(7), "Files") that are versions of the package, its version tags (*lip-package*(7), "Remote repositories"), those that are not prereleases first, each in the order of the file, and, for each V, the game versions G of B, in their order, that V is for (*lip-catalog*(7), "Compatibility of the server"); so the setup is the newest game that the newest loader is for.
+- with the loader *levilamina*, G and the loader version V are those of the first pair (V, G) found by searching the versions V of LeviLamina of its file in the catalogue (*lip-catalog*(7), "Files") that are versions of the package, its version tags (*lip-package*(7), "Remote repositories"), those that are not prereleases first, each in the order of the file, and, for each V, the game versions G of B, in their order, that V is for (*lip-catalog*(7), "Compatibility of the server").
 
-When that candidate of the loader source does not exist or has no game dependency, when no game version of B is found, or, with the loader *levilamina*, when no pair is found or the file of LeviLamina or its version tags cannot be read, the command fails before anything changes. When B is *linux* and the setup has a loader, the command fails before anything changes, before G is chosen.
+When that candidate of the loader source does not exist or has no game dependency, when no game version of B is found, or, with the loader *levilamina*, when no pair is found or the file of LeviLamina or its version tags cannot be read, the command fails before anything changes.
 
 ## The license
 
@@ -71,9 +71,9 @@ When the setup installs a game, *lip* writes these two URLs in a message, and as
 
 ## Order
 
-*lip* asks the questions of "Setting up" and "The license", in this order, in step 3 of *lip-workspace*(7), "Carrying out an operation", once it knows what the setup does: the question of the license is where the host agrees to change the game. It installs the game at step 5, and obtains its archive only then.
+*lip* asks the questions of "Setting up" and "The license", in this order, once it knows what the setup does and before anything changes. It downloads the game only after that.
 
-When the build is *windows*, the setup prepares the system (*lip-workspace*(7), "System dependencies") at step 4 of lip-workspace(7), "Carrying out an operation", even when it runs no hook command.
+When the build is *windows*, the setup prepares the system (*lip-workspace*(7), "System dependencies") even when it runs no hook command.
 
 # OPTIONS
 
@@ -97,13 +97,13 @@ See *lip*(1), ENVIRONMENT.
 
 # FILES
 
-- *.lip/state.json*, *.lip/journal*, *.lip/lock* and the server and loader files in the workspace: *lip-workspace*(7).
+- *.lip* and the server and loader files in the workspace: *lip-workspace*(7).
 
 # EXAMPLES
 
 ```
 lip setup --accept-eula
-lip setup --game 1.21.90 --loader latest --accept-eula
+lip setup --game 1.21.90 --loader levilamina --accept-eula
 lip setup --no-loader --dry-run
 ```
 

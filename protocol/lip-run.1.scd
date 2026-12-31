@@ -29,21 +29,18 @@ The *server* is a file at the workspace root, chosen by the game and the loader 
 :  *bedrock\_server*
 :  by *lip* itself, as a program of a platform that is not a Windows platform; only when *lip* runs on Linux on x64
 
-When *lip* runs the Linux server, *bedrock\_server*, it sets the environment variable *LD\_LIBRARY\_PATH* to *.* when that is unset or empty for *lip*, and the environment variable *SSL\_CERT\_FILE*, when that is unset or empty for *lip*, to the first of these files that exists, if one does: */etc/ssl/certs/ca-certificates.crt*, */etc/pki/tls/certs/ca-bundle.crt*, */etc/ssl/ca-bundle.pem*, */etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem*, */etc/ssl/cert.pem*.
+When *lip* runs the Linux server, *bedrock\_server*, it sets these environment variables when they are unset or empty for *lip*: *LD\_LIBRARY\_PATH* to *.*, and *SSL\_CERT\_FILE* to the CA certificates of the system, when it finds them.
 
 Without *--managed*, *lip run* does, in order:
 
 . Take the server lock (*lip-workspace*(7), "Server lock"). When another process holds it, the command fails, and its message says that a server of the workspace runs already.
-. Take the workspace lock (*lip-workspace*(7), "Workspace lock"). When another process holds it, the command fails.
-. When *.lip/journal* exists, recover (*journal*(5), "Recovery"). When that fails, the command fails.
-. Release the workspace lock.
-. When the workspace has no game, the command fails, and its message should name *lip setup* (*lip-setup*(1)). When the server is *bedrock\_server* and *lip* does not run on Linux on x64, the command fails. When the server is not a file, the command fails.
+. Recover an interrupted operation of the workspace, if there is one (*lip-workspace*(7), "Atomicity", rule 5). When that fails, or an operation holds the workspace lock, the command fails.
+. When the workspace has no game, the command fails, and its message should name *lip setup* (*lip-setup*(1)). When the server is *bedrock\_server* and *lip* does not run on Linux on x64, or the server is not a file, the command fails.
 . When the server is not *bedrock\_server*, prepare the system (*lip-workspace*(7), "System dependencies"). When that fails, the command fails.
 . Run the server, and wait until it exits.
 . When the server is restarted ("Restarting"), go to step 2 once *lip* has waited.
-. Release the server lock.
 
-The workspace lock is not held while the server runs. The server lock is held from step 1 until the command ends, also when it fails.
+The workspace lock is not held while the server runs. The server lock is held until the command ends, also when it fails.
 
 ## Standard streams
 
@@ -55,11 +52,11 @@ The standard output and the standard error of the server are those of *lip*. The
 
 The first time *lip* is asked to stop while the server runs, the server reads next from its standard input the line *stop*, ended by LF (U+000A). When *lip* is asked to stop before the server started, the server reads that line once it has started. *lip* does not exit before the server does, however often it is asked to stop.
 
-When *lip* is asked to stop again while the server that read that line runs, and 10 seconds or more have passed since it read it, *lip* *ends the server* at once: on Windows with TerminateProcess <https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess>, elsewhere with the signal *SIGKILL* (*signal*(7) <https://man7.org/linux/man-pages/man7/signal.7.html>) sent to the process that *lip* started. *lip* writes a message that it ended the server. When *lip* is asked to stop again before then, it ends nothing, and writes a message that it waits for the server to exit and that being asked to stop again once 10 seconds have passed since the server read the line *stop* ends it.
+When *lip* is asked to stop again while the server that read that line runs, and 10 seconds or more have passed since it read it, *lip* *ends the server* at once, without giving it a chance to save, and writes a message that it did. When *lip* is asked to stop again before then, it ends nothing, and writes a message that it waits for the server to exit and that being asked to stop again once 10 seconds have passed since the server read the line *stop* ends it.
 
 ## Restarting
 
-When the server exits with an exit code other than 0, *lip* has not been asked to stop, and *restart* of the workspace configuration (*config.toml*(5), "Workspace configuration"), as it is when the server exits, is *on-failure*, the server is *restarted*: *lip* writes a message and waits 5 seconds (step 8). When *lip* is asked to stop while it waits, the server is not restarted.
+When the server exits with an exit code other than 0, *lip* has not been asked to stop, and *restart* of the workspace configuration (*config.toml*(5), "Workspace configuration"), as it is when the server exits, is *on-failure*, the server is *restarted*: *lip* writes a message and waits 5 seconds. When *lip* is asked to stop while it waits, the server is not restarted.
 
 The server is restarted at most 5 times within 10 minutes: when it exits after it was restarted 5 times within the 10 minutes before, *lip* writes a message that it does not restart it again, and does not.
 
@@ -70,14 +67,14 @@ A *managed server* is a server that the daemon (*lip-daemon*(1)) runs for no cli
 - Its standard input is the bytes that the clients attached to it ("Attaching") and the interfaces (*lip-tui*(1), "Server") give it, those of each in their order. What it writes to its standard output and its standard error, and the messages of *lip* about it, go to them. Its standard input does not end before it exits.
 - *lip* is asked to stop for it only by a client attached to it ("Attaching"), or by an interface.
 - It keeps running whatever the client that started it, or any other, does.
-- It asks the user no question: preparing the system (step 6) installs Rosetta 2 only when the *lip run --managed* that started it was given *--accept-rosetta-license*, and is otherwise a failure, as when standard input is not a terminal (*lip-workspace*(7), "System dependencies").
+- It asks the user no question: preparing the system (step 4) installs Rosetta 2 only when the *lip run --managed* that started it was given *--accept-rosetta-license*, and is otherwise a failure, as when standard input is not a terminal (*lip-workspace*(7), "System dependencies").
 
 The daemon runs at most one managed server per workspace; two workspaces are the same when the canonical forms of their paths are equal (*lip-tui*(1), "Workspaces"). A managed server *runs* from when the daemon starts it until its *lip run* ends.
 
 With *--managed*, *lip run* does, in order:
 
 . When the daemon does not carry out the command (*lip-daemon*(1), "Fallback"), the command fails, and its message should say that a managed server needs the daemon.
-. When no managed server of the workspace runs, start one, and wait until it has started its server (step 7). When its *lip run* fails before that, the command fails with that failure.
+. When no managed server of the workspace runs, start one, and wait until it has started its server (step 5). When its *lip run* fails before that, the command fails with that failure.
 . With *--detach*, the command ends. Otherwise the client attaches to the managed server ("Attaching").
 
 ## Attaching
@@ -95,11 +92,11 @@ When the managed server stops running while the client is attached, the command 
 
 - *--managed*: Run the server of the workspace as a managed server, or attach to the one that runs ("Managed servers").
 - *--detach*: With *--managed*, do not attach to the managed server. Without *--managed*, it is a usage error (*lip*(1), "Terms").
-- *--accept-rosetta-license*: The user accepts the license of Rosetta 2, so that preparing the system (step 6) installs Rosetta 2 without asking (*lip-workspace*(7), "System dependencies").
+- *--accept-rosetta-license*: The user accepts the license of Rosetta 2, so that preparing the system (step 4) installs Rosetta 2 without asking (*lip-workspace*(7), "System dependencies").
 
 # EXIT STATUS
 
-Without *--managed*, when step 7 started the server, *lip run* exits with the exit code of the server that ran last, as *lip-workspace*(7), "Running programs" defines it, and need not write a message.
+Without *--managed*, when step 5 started the server, *lip run* exits with the exit code of the server that ran last, as *lip-workspace*(7), "Running programs" defines it, and need not write a message.
 
 With *--managed*, *lip run* exits with 0 when it ends with *--detach* or because the client detaches. When the managed server stops running while the client is attached, *lip run* exits with the exit code that the *lip run* of the managed server exits with, and need not write a message when that started its server.
 
@@ -121,4 +118,4 @@ lip run --managed --detach
 
 # SEE ALSO
 
-*lip*(1), *lip-daemon*(1), *lip-install*(1), *lip-setup*(1), *lip-tui*(1), *lip-sdk*(3), *config.toml*(5), *journal*(5), *lip-workspace*(7)
+*lip*(1), *lip-daemon*(1), *lip-install*(1), *lip-setup*(1), *lip-tui*(1), *lip-sdk*(3), *config.toml*(5), *lip-workspace*(7)

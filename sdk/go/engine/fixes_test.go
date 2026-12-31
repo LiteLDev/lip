@@ -253,7 +253,7 @@ func TestInstallPreInstallBeforeAnyChangeRunsWithTheJournal(t *testing.T) {
 func TestUninstallOnlyHookCommandsRunsThemWithTheJournal(t *testing.T) {
 	// lib owns no file, so uninstalling it changes nothing but runs
 	// pre_uninstall (protocol/lip-workspace.7.scd, "Carrying out an operation"
-	// step 4 does not apply).
+	// step 5 changes no file).
 	h := newHarness(t)
 	os.MkdirAll(h.path("mods"), 0o755)
 	h.addTag(libID, "1.0.0", "lip.toml", pkgJSON(libID, "1.0.0", `"hooks": { "pre_uninstall": [ "check" ] }`))

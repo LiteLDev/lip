@@ -31,7 +31,7 @@ WHEN `install.sh` exits for any reason, `install.sh` SHALL delete the temporary 
 #### Scenario: Cleanup after download failure
 - **GIVEN** a failed archive download
 - **WHEN** `install.sh` aborts with exit status `1`
-- **THEN** the temporary directory created via `mktemp -d` no longer exists
+- **THEN** the temporary directory that `install.sh` created no longer exists
 
 ### Requirement: REQ-INST-003 Non-Interactive PATH Preservation
 WHILE `LIP_NO_MODIFY_PATH` is set to a non-empty value, `install.sh` SHALL NOT prompt the user or modify any shell startup file.
@@ -47,4 +47,4 @@ WHILE `LIP_NO_MODIFY_PATH` is set to a non-empty value, `install.sh` SHALL NOT p
 - **Category:** `integrity`
 - **Verification:** `contract`
 
-The `install.sh` script SHALL install the `lip` binary by writing to a temporary `.tmp` file in `<install>` and renaming it onto `<install>/lip` so an interrupted install never leaves a truncated executable.
+The `install.sh` script SHALL replace `<install>/lip` as a whole, so that an interrupted install never leaves a truncated executable.

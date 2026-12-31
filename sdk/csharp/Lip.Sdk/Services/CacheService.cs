@@ -70,7 +70,7 @@ internal class CacheService(
     }
   }
 
-  /// Writes a missing entry atomically (protocol/lip-userspace.7.scd, "Cache"): the factory writes a
+  /// Writes a missing entry atomically (sdk/INTERNALS.md, "Cache"): the factory writes a
   /// uniquely named &lt;N&gt;.tmp file in the cache directory, which is then renamed to the entry.
   public Task<IFileInfo> GetOrCreateFile(string key, Func<IFileInfo, Task> factory) =>
       Create(key, GetCacheFile(key), factory);
@@ -159,7 +159,7 @@ internal class CacheService(
   }
 
   /// Writes the entry of a key atomically through a .tmp file, replacing the one there is with
-  /// a file of the same meaning (protocol/lip-userspace.7.scd, "Cache").
+  /// a file of the same meaning (sdk/INTERNALS.md, "Cache").
   public async Task PutFile(string key, byte[] content) {
     IFileInfo cacheFile = GetCacheFile(key);
     cacheFile.Directory?.Create();

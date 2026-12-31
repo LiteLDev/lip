@@ -12,9 +12,7 @@ lip
 
 # DESCRIPTION
 
-The *interface* is what *lip* runs when it is started without an argument and its standard input and its standard output are both terminals (*lip*(1), OPTIONS). The daemon carries it out (*lip-daemon*(1)). It runs until the user quits it. What it shows, how the user controls it, and what *lip* writes to the terminal meanwhile, are not defined here.
-
-Wherever the interface shows a package id or an identity, it leaves out a leading *levimc.internal/* (*lip*(1), "Output").
+The *interface* is what *lip* runs when it is started without an argument on a terminal (*lip*(1), OPTIONS), until the user quits it. What it shows, how the user controls it, and what *lip* writes to the terminal meanwhile, are not defined here. Every file that this page says *lip* writes is written atomically (*lip-protocol*(7), "Files").
 
 ## Language
 
@@ -31,18 +29,16 @@ When the user changes *language* in the interface, the interface language follow
 
 ## Workspaces
 
-The *workspace list* is the JSON file (*lip-protocol*(7), "Files") *workspaces.json* in the state directory (*lip-userspace*(7)): an array of the absolute paths of directories, as strings, in the order they were added. A list that does not exist, or that is not a JSON array, is read as empty; an element that is not a string holding an absolute path, or that names the same directory as an element before it, is left out. The *canonical form* of an absolute path is the path with its *.* and *..* components resolved, on Windows with */* written as *\\*, and without a separator at its end unless it is a root. Two paths name the same directory when their canonical forms are equal, ignoring case on Windows. *lip* writes the canonical forms of the paths, and writes the list atomically (*lip-protocol*(7), "Files").
+The *workspace list* is the JSON file (*lip-protocol*(7), "Files") *workspaces.json* in the state directory (*lip-userspace*(7)): an array of the absolute paths of directories, as strings, in the order they were added. A list that does not exist, or that is not a JSON array, is read as empty; an element that is not a string holding an absolute path, or that names the same directory as an element before it, is left out. The *canonical form* of an absolute path is the path with its *.* and *..* components resolved, on Windows with */* written as *\\*, and without a separator at its end unless it is a root. Two paths name the same directory when their canonical forms are equal, ignoring case on Windows. *lip* writes the canonical forms.
 
 The interface has one *selected workspace* at a time. When it starts, *lip* adds its working directory to the end of the workspace list unless the list names it, and selects it; when it opens a link or a file, it does as *lip-uri*(7), "Opening a link" and *lip-uri*(7), "Opening a file" define instead. The user may then:
 
 - select a workspace of the list;
 - add a directory to the end of the list, unless the list names it, and select it: a directory that exists, or one that *lip* first creates, with its missing parents, when the user asks for a new one;
-- add a workspace from a modpack: the user chooses a file whose name ends with *.mcmodpack* or *.zip*, compared ASCII case-insensitively, then a directory that exists and is empty, or one that *lip* first creates, with its missing parents; *lip* adds and selects that directory as above, then carries out *lip install <FILE>* in it as "Commands" defines, *<FILE>* the absolute path of the file. A directory that is not empty is refused, and nothing is added. The directory stays in the list whether or not that command is carried out and succeeds; and
+- add a workspace from a modpack: the user chooses a file whose name ends with *.mcmodpack* or *.zip*, compared ASCII case-insensitively, then a directory that exists and is empty, or one that *lip* first creates, with its missing parents; *lip* adds and selects that directory as above, then carries out *lip install <FILE>* in it as "Commands" defines, *<FILE>* the absolute path of the file. The directory stays in the list whether or not that command succeeds; and
 - remove a workspace other than the selected one from the list, which changes no file in it.
 
-Other than a workspace added from a modpack, selecting, adding and removing a workspace install nothing in it: a game is set up as "Server setup" defines.
-
-Adding and removing read the workspace list again before they write it. The interfaces that one process runs at the same time make their changes one at a time, and all of them are kept.
+Interfaces that run at the same time may change the list: all of their changes are kept.
 
 ## Server setup
 
@@ -52,23 +48,21 @@ The user may ask the interface to *set up* the server of the selected workspace,
 . a build B (*lip-setup*(1), "Terms"): *windows* is offered when the builds list has a build of G for *win-x64*, and *linux* when it has one for *linux-x64* and *lip* runs on Linux on x64. When one build only is offered, it is B, and the user is not asked; and
 . when B is *windows*, the loader: a version V of the loader source (*lip-setup*(1), "Terms") among the versions that fit G, or no loader. The choice selected at first is the version of the loader that the workspace has, when it is among them, and otherwise no loader. When B is *linux*, the setup has no loader, and the user is not asked.
 
-The *versions that fit* G are the versions of LeviLamina for G, as the file of LeviLamina in the catalogue ("Catalogue") tells them (*lip-catalog*(7), "Compatibility of the server"): those that are not prereleases first, each in the order of the file. When that file cannot be read, there are none, and the interface says why. *lip* reads the builds list as a setup does; the setup that the user's choices carry out obtains the package of V from the loader source, and fails when it does not fit G (*lip-setup*(1), "Setting up").
+The *versions that fit* G are the versions of LeviLamina for G, as the file of LeviLamina in the catalogue ("Catalogue") tells them (*lip-catalog*(7), "Compatibility of the server"): those that are not prereleases first, each in the order of the file. When that file cannot be read, there are none, and the interface says why.
 
-When the user has made these choices, *lip* carries out *lip setup --game G --build B* with *--loader levilamina@V* or *--no-loader* in the selected workspace, as "Commands" defines: it asks the user in the interface whether they accept the license (*lip-setup*(1), "The license"). When the user cancels before the last choice, nothing is carried out.
+When the user has made these choices, *lip* carries out *lip setup --game G --build B* with *--loader levilamina@V* or *--no-loader* in the selected workspace, as "Commands" defines. When the user cancels before the last choice, nothing is carried out.
 
 ## GitHub reachability
 
-When the interface starts, *github\_proxy* is not configured (*config.toml*(5), "User configuration"), and the user is not in mainland China (*config.toml*(5), "Region"), so that *lip* sends the GitHub requests directly, *lip* checks whether it reaches GitHub, while the interface goes on. When the user is in mainland China, *lip* uses the automatic proxy and makes no check. Reading the configuration for this writes no file, as in a dry run (*lip*(1), "Dry run").
+When the interface starts, and *lip* sends the GitHub requests directly because *github\_proxy* is not configured and the user is not in mainland China (*config.toml*(5), "Region"), *lip* checks whether it reaches GitHub, while the interface goes on. Reading the configuration for this writes no file.
 
-The *reachability check* is an HTTPS GET of *https://github.com/LiteLDev/lip.git/info/refs?service=git-upload-pack*, sent directly, following redirects. It succeeds when the headers of a response whose status is 2xx arrive within 10 seconds of the start of the request; otherwise it fails. *lip* writes nothing that it reads from the response to a file. The check is made at most once per start of the interface, and only in the case above.
+The *reachability check* asks GitHub, directly, for the repository of *lip*. It succeeds when GitHub answers with a success within 10 seconds; otherwise it fails. It is made at most once per start of the interface.
 
 When the check fails, the interface asks the user how *lip* reaches GitHub, offering:
 
-- *a proxy*: the user enters a URI. *lip* makes the check through it, as for a *github\_proxy* of that value: the request is sent to the URL that the proxy makes of it, and is not sent directly when it fails. When that check succeeds, or when it fails and the user then asks to keep the proxy, *lip* sets *github\_proxy* to the URI, as *lip config set github\_proxy <URI>* does (*lip-config*(1)).
+- *a proxy*: the user enters a URI. *lip* makes the check through it, and not directly when it fails. When that check succeeds, or when it fails and the user then asks to keep the proxy, *lip* sets *github\_proxy* to the URI, as *lip config set github\_proxy <URI>* does (*lip-config*(1)).
 - *direct*: *lip* sets *github\_proxy* to the empty string, as *lip config set github\_proxy ""* does; *github\_proxy* is then configured, and the interface does not ask again.
 - *later*: *lip* changes nothing, and asks again the next time the interface starts and the check fails.
-
-The interface asks once no other question is open in it; the question changes nothing until the user answers it.
 
 The interface shows the value of *github\_proxy*, and, when it is not configured, whether *lip* uses the automatic proxy. The user may set it to a URI, to the empty string, or remove it, so that *lip* decides again by the region, as *lip config set* and *lip config delete* do.
 
@@ -84,7 +78,7 @@ In the interface, the user asks for the commands of *lip*(1). *lip* carries out 
 - A command that fails does not end the interface.
 - *lip run* is carried out as "Server" defines.
 
-Before a workspace operation, *lip* may carry out the same command as a dry run (*lip*(1), "Dry run"). The operation that the user then asks for may use what that dry run read from the network, such as the version tags, the package files and the archives it downloaded, instead of reading it again; it reads the workspace only after it took the workspace lock (*lip-workspace*(7), "Carrying out an operation"). When that dry run finds that the operation would install no package, uninstall none, and leave the state file with the value it has, the interface does not offer to carry out the operation; a state file that does not exist has no value.
+Before a workspace operation, *lip* may carry out the same command as a dry run (*lip*(1), "Dry run"). The operation that the user then asks for may use what that dry run read from the network, but decides from the workspace as it is then.
 
 While the server of the selected workspace runs ("Server"), the interface carries out no *lip setup*, *lip install*, *lip uninstall* or *lip update* for it.
 
@@ -94,15 +88,15 @@ When the user cancels a workspace operation in the interface while it changes th
 
 The user may ask the interface to create the package file *lip.toml* (*lip.toml*(5)) of the selected workspace when it has none, and to edit it when it has one. *lip* reads a *lip.toml* that exists as a TOML file (*lip-protocol*(7), "Files"), and the interface does not let the user edit one that is not a TOML file, or in which a key that *lip.toml*(5), "Keys" describes holds a value of another type than the one it states.
 
-While the user edits it, *lip* may read, for each dependency: the catalogue ("Catalogue"); for a game dependency (*lip-package*(7), "Dependency kinds"), the builds list (*lip-package*(7), "The server"); for a package id of CurseForge, the API that *lip-package*(7), "CurseForge" reads, as "CurseForge" does; for the id of a content package (*lip-package*(7), "Content packages"), only the state file; for a package id that has a file of the catalogue that *index.json* does not list, such as *github.com/LiteLDev/LeviLamina*, that file (*lip-catalog*(7), "Files"); and, for any other package id that the catalogue does not list, the version tags of its repository (*lip-package*(7), "Remote repositories"). Before it writes *lip.toml*, it may read the versions of the game and of the loader as "Server setup" reads them. It reads them as a dry run does (*lip*(1), "Dry run"), and writes nothing that it reads from them to a file, other than the entries of the cache that "Catalogue" names.
+While the user edits it, *lip* may read, for each dependency, the versions and the names that its source or the catalogue has for it, writing no file outside the cache.
 
-*lip* writes *lip.toml* only when the user saves it and then confirms, and writes it atomically (*lip-protocol*(7), "Files"). What it writes is a TOML file whose value is that of the file it read, or an empty object when there was none, with *format* set to *4* and each key that lip.toml(5) describes set to the value the user gave it, or removed when the user removed it; every other key keeps its value. An optional string that the user leaves empty, and an empty string in *info.tags*, *urls*, *preserve*, *purge* or *hooks*, are not written. *lip* saves no *lip.toml* that is not a valid package file. When *lip.toml* changed after *lip* read it, *lip* writes it only when the user confirms once more. Which characters of the file read, such as its comments, the file written keeps is not defined here.
+*lip* writes *lip.toml* only when the user saves it and then confirms. What it writes is a TOML file whose value is that of the file it read, or an empty object when there was none, with *format* set to *4* and each key that lip.toml(5) describes set to the value the user gave it, or removed when the user removed it; every other key keeps its value. An optional string that the user leaves empty, and an empty string in *info.tags*, *urls*, *preserve*, *purge* or *hooks*, are not written. *lip* saves no *lip.toml* that is not a valid package file. When *lip.toml* changed after *lip* read it, *lip* writes it only when the user confirms once more. Whether comments are kept is not defined here.
 
 ## Server
 
-The server that the user starts in the interface is the managed server of the selected workspace (*lip-run*(1), "Managed servers"): *lip* starts it as *lip run --managed --detach* would, with the selected workspace as its working directory and the environment variables of the client of the interface, unless it runs already, except that preparing the system asks the user in the interface whether to install Rosetta 2 (*lip-workspace*(7), "System dependencies"), as "Commands" defines. When it fails before its server starts, the failure is shown in the interface.
+The server that the user starts in the interface is the managed server of the selected workspace (*lip-run*(1), "Managed servers"): *lip* starts it as *lip run --managed --detach* would, with the selected workspace as its working directory and the environment variables of the client of the interface, unless it runs already. The questions and the failures are shown in the interface.
 
-The interface shows the managed server of the selected workspace, whichever client or interface started it, and whether it runs, waits to be restarted (*lip-run*(1), "Restarting"), or ran and with which exit code. It shows what that server writes to its standard output and its standard error, and the messages of *lip* about it, as an attached client gets them (*lip-run*(1), "Attaching"). It gives that server the lines that the user enters for it, each ended by LF (U+000A), and asks *lip* to stop for it (*lip-run*(1), "Stopping") each time the user asks the interface to stop the server, also while *lip* waits for it to exit after it was asked to stop, so that the user can end a server that does not exit. The interface shows, for each workspace of the workspace list, whether its managed server runs.
+The interface is attached to the managed server of the selected workspace, whoever started it (*lip-run*(1), "Attaching"): it shows its state and its output, gives it the lines that the user enters, and asks *lip* to stop (*lip-run*(1), "Stopping") each time the user asks it to stop the server. It shows, for each workspace of the workspace list, whether its managed server runs.
 
 For "Commands" and "Configuration", the server of a workspace *runs* while its managed server runs, or while a process holds the server lock of the workspace (*lip-workspace*(7), "Server lock"), as a *lip run* that is not managed does.
 
@@ -119,17 +113,17 @@ The interface shows the *configuration files* of the selected workspace, and let
 
 A configuration file that does not exist is not created, except *allowlist.json* and *permissions.json*, which *lip* reads as the empty array *[]* when they do not exist. The server and the mods should create their files when the server first starts.
 
-*lip* writes a configuration file only when the user saves the changes they made to it, and writes it atomically (*lip-protocol*(7), "Files"). It writes nothing else to the workspace for it. A change takes effect when the server is next started.
+*lip* writes a configuration file only when the user saves the changes they made to it. A change takes effect when the server is next started.
 
 While the server of the selected workspace runs ("Server"), the interface does not save *server.properties*, *allowlist.json* or *permissions.json*. It saves the configuration files of the mods all the same.
 
 A *property* of *server.properties* is a line of it that does not start with *#* and contains *=*: its key is the text before the first *=*, without the spaces around it, and its value the text after that *=*. Saving *server.properties* replaces the value of each property that the user changed, and changes no other character of the file.
 
-*allowlist.json*, *permissions.json*, and a configuration file of a mod whose name ends in *.json*, are read as JSON <https://www.rfc-editor.org/info/rfc8259> texts in UTF-8 that may contain comments (*//* to the end of the line, and */\** to *\*/*) and a comma after the last member of an object or the last element of an array. Saving one writes it as a JSON file (*lip-protocol*(7), "Files") holding the value read with the user's changes, the members of each object in the order they were read in and the members the user added after them. The whitespace of the file written is not defined here; it holds no comments.
+*allowlist.json*, *permissions.json*, and a configuration file of a mod whose name ends in *.json*, are read as JSON <https://www.rfc-editor.org/info/rfc8259> texts in UTF-8 that may contain comments (*//* to the end of the line, and */\** to *\*/*) and a comma after the last member of an object or the last element of an array. Saving one writes it as a JSON file (*lip-protocol*(7), "Files") holding the value read with the user's changes, the members of each object in the order they were read in and the members the user added after them. The file written holds no comments.
 
-A configuration file of a mod whose name ends in *.toml* is read as a TOML file (*lip-protocol*(7), "Files"), and a value that the user gives in it is not null, which TOML cannot hold. Saving one changes its text only where the value saved differs from the value read: a key whose value changed holds the new value, written inline, in place of the old one; a key or a table that is gone is removed with its lines; a new key goes after the last key of its table, and a new table after the tables it belongs with. Every other character of the file, its comments included, stays as it is. When the value saved cannot be written so, such as when an element that is not a table was added to an array of tables, the file is written whole as a TOML file holding that value; it then holds no comments, and its layout is not defined here.
+A configuration file of a mod whose name ends in *.toml* is read as a TOML file (*lip-protocol*(7), "Files"), and a value that the user gives in it is not null, which TOML cannot hold. Saving one changes its text only where the value saved differs from the value read: every other character of the file, its comments included, stays as it is. When the value saved cannot be written so, the file is written whole as a TOML file holding that value; it then holds no comments.
 
-A configuration file that *lip* cannot read as this section defines is shown, and is not written. What the interface shows of each configuration file is not defined here.
+A configuration file that *lip* cannot read as this section defines is shown, and is not written.
 
 *Schemas*
 
@@ -139,32 +133,21 @@ A configuration file of a mod may have a *schema*, a JSON Schema <https://json-s
 - in a *.toml* file, the rest of the first line that starts with *#:schema* among the comment lines and blank lines that start the file, without the spaces around it, as Taplo <https://taplo.tamasfe.dev/> reads it; without one, the value of the top-level key *$schema*, when it is a string;
 - otherwise, when the directory of the file has a regular file *<stem>.schema.json*, *<stem>* the name of the file without its last extension, that name.
 
-A reference that starts with *https://* is a URL. *lip* gets it with an HTTPS GET, following redirects, whatever *github\_proxy* (*config.toml*(5)) is, and keeps the body in the cache as the *http-<H>* entry of that URL (*lip-userspace*(7), "Cache"); when the request fails, it uses that entry if it exists. Any other reference is a relative reference (RFC 3986 <https://www.rfc-editor.org/info/rfc3986>), resolved against the file; it is used when it names a regular file in the mod directory, and not otherwise. A reference of another scheme, such as *http:* or *file:*, is not used.
+A reference that starts with *https://* is a URL. *lip* gets it whatever *github\_proxy* (*config.toml*(5)) is, and, when it cannot, uses the copy that the cache has of it (*lip-userspace*(7), "Cache"). Any other reference is a relative reference (RFC 3986 <https://www.rfc-editor.org/info/rfc3986>), resolved against the file; it is used when it names a regular file in the mod directory, and not otherwise. A reference of another scheme, such as *http:* or *file:*, is not used.
 
 A schema is a JSON file (*lip-protocol*(7), "Files") holding a JSON Schema of draft-07, 2019-09 or 2020-12, by its own *$schema*, and of 2020-12 without one. A reference in it (*$ref*) is resolved against the URI of the schema as its draft defines, and the schema that it names is got as above: a URL, or a file in the mod directory. A schema that cannot be got or read, or that a reference of which cannot be, is not used: the file is edited as without a schema, and the interface says why.
 
-With a schema, the value of the file (for a *.toml* file, the JSON value it represents) is validated against it. The interface shows, for a value, the annotations *title* and *description* that the schema gives to its location, and marks a value at whose location, or below it, the validation gives an error. A change that the user makes is not taken when, with it, the validation gives an error at the location of the value changed, or below it, that it does not give without it; for a value added to an array or removed from it, at the location of the array. The member or key *$schema* that is the schema reference is not changed by the user. A file whose value is not valid against its schema is saved all the same. What else the interface shows of a schema is not defined here.
+With a schema, the value of the file (for a *.toml* file, the JSON value it represents) is validated against it. The interface shows, for a value, the annotations *title* and *description* that the schema gives to its location, and marks a value at whose location, or below it, the validation gives an error. A change that the user makes is not taken when, with it, the validation gives an error at the location of the value changed, or below it, that it does not give without it; for a value added to an array or removed from it, at the location of the array. The member or key *$schema* that is the schema reference is not changed by the user. A file whose value is not valid against its schema is saved all the same.
 
 ## Catalogue
 
-The *catalogue* is that of *lip-catalog*(7). *lip* reads it, and keeps its files in the cache, as *lip-catalog*(7), "Files" defines, and sends these requests only while the interface runs. It ranks the mods as *lip-catalog*(7), "Popularity" defines.
+The interface shows the *catalogue* (*lip-catalog*(7)), and requests its files only while it runs. It ranks the mods, tells which versions fit the selected workspace, and offers variants as *lip-catalog*(7), "Popularity", "Compatibility of the server" and "Offered variants" define.
 
-Where the interface tells which versions of a mod fit the selected workspace, it tells it as *lip-catalog*(7), "Compatibility of the server" defines. It offers the variants of a mod as *lip-catalog*(7), "Offered variants" defines for *lip*, so it does not offer a variant *client*, or *client\_* followed by one or more characters, of a version that the catalogue reads from a *tooth.json*: "tooth.json" (*lip-compatibility*(7)) reads no such variant for the server.
-
-A file of the catalogue that cannot be read is not a failure of a command.
-
-The user may ask the interface to open the page of a mod. *lip* opens it only when its URL is absolute and has the scheme *http* or *https*, by handing it to the system to open as a document (on Windows, the shell; on macOS, *open*(1); elsewhere, *xdg-open*(1)), which opens it in the browser of the user; otherwise, or when the system cannot open it, the interface says so, and it is not a failure of a command.
+The user may ask the interface to open the page of a mod. *lip* opens it only when its URL is absolute and has the scheme *http* or *https*, in the browser of the user; otherwise, or when the system cannot open it, the interface says so.
 
 ## CurseForge
 
-Besides the catalogue, the interface may list projects of CurseForge <https://www.curseforge.com/minecraft-bedrock> that the user can install as packages of *lip-package*(7), "CurseForge", naming each by the package argument *curseforge.com/<id>*, *<id>* its *id*. *lip* reads the API of CurseForge as that section does, with the header *x-api-key* and following redirects, and sends these HTTPS GET requests:
-
-- *https://api.curseforge.com/v1/categories?gameId=78022&classesOnly=true*;
-- *https://api.curseforge.com/v1/mods/search?gameId=78022&sortField=<field>&sortOrder=desc&index=<index>&pageSize=50*, optionally followed by *&searchFilter=<search>*, *<search>* the search of the user percent-encoded, *<field>* 2, 3 or 11, and *<index>* 0, 50, 100 and so on, below 10000;
-- *https://api.curseforge.com/v1/mods/<id>/description*; and
-- the requests of *lip-package*(7), "CurseForge" for a source *curseforge.com/<id>*.
-
-A project that it lists is one of the classes whose *slug* in the first response is *addons*, *maps*, *worlds*, *texture-packs* or *scripts*, and has in its *latestFilesIndexes* a member whose *filename* ends with *.mcaddon*, *.mcpack* or *.mcworld*, compared ASCII case-insensitively. A build of *lip* without an API key sends none of these requests. *lip* sends them only while the interface runs, and writes nothing that it reads from them to a file. A response that cannot be obtained is not a failure of a command.
+Besides the catalogue, the interface may list projects of CurseForge <https://www.curseforge.com/minecraft-bedrock> that the user can install as packages of *lip-package*(7), "CurseForge", naming each by the package argument *curseforge.com/<id>*, *<id>* its *id*. It lists the addons, maps, worlds, texture packs and scripts for Minecraft Bedrock that have a file whose name ends with *.mcaddon*, *.mcpack* or *.mcworld*, compared ASCII case-insensitively. A build of *lip* without an API key lists none, and sends CurseForge no request. *lip* sends these requests only while the interface runs, and writes nothing that it reads from them to a file.
 
 # OPTIONS
 
@@ -182,7 +165,7 @@ See *lip*(1), ENVIRONMENT, and *LC_ALL*, *LC_MESSAGES*, *LANG* (*lip-tui*(1), "L
 
 - *workspaces.json* in the state directory: the workspace list ("Workspaces").
 - *config.toml* in the config directory: the user configuration, which gives the interface language ("Language"), and which "GitHub reachability" may write (*config.toml*(5)).
-- *http-<H>* entries in the cache directory: the schemas of configuration files that are URLs ("Schemas"), and the files of the catalogue with their *http-<H>.meta* entries ("Catalogue").
+- The cache directory (*lip-userspace*(7), "Cache"): the schemas of configuration files that are URLs ("Schemas"), and the files of the catalogue ("Catalogue").
 
 # EXAMPLES
 

@@ -12,7 +12,7 @@ state.json - the state file of a workspace
 
 The *state file* is the JSON file *.lip/state.json*, valid against *state.schema.json*. It records the environment of the workspace, its game and its installed packages. Packages and paths are those of *lip-workspace*(7): a path is relative to the workspace and */*-separated. A workspace without a state file has no installed packages and no recorded environment, unless *lip-compatibility*(7), "tooth\_lock.json" reads one for it. A state file that records the platform *"linux-x64"* is read as *lip-compatibility*(7), "Workspaces of linux-x64" defines.
 
-The state file is only written atomically, through *.lip/state.json.tmp* (*lip-workspace*(7), "Carrying out an operation"), so a process reading it without the workspace lock reads either the file before an operation or the file after it.
+The state file is only written atomically (*lip-protocol*(7), "Files"), so a process may read it without the workspace lock.
 
 ## Members
 
@@ -68,10 +68,10 @@ A member of *packages*:
 :  Deprecated legacy member: an array of strings recording world directories written by *"mcworld"* assets. When reading a state file that records *worlds* and has no *asset\_data["mcworld"]*, readers normalize it into *asset\_data["mcworld"]* as *{"worlds": <worlds>}*. New writes emit *asset\_data* only and never write top-level *worlds*.
 |  *hooks\_confirmed*
 :  optional
-:  A string of 64 lowercase hexadecimal digits: the hooks hash of the package whose hook commands the user let run (*lip-workspace*(7), "Confirming hook commands").
+:  A string of 64 lowercase hexadecimal digits, which identifies the hook commands of the package that the user let run (*lip-workspace*(7), "Confirming hook commands"). How it is computed is not defined here.
 |  *overrides*
 :  optional
-:  An array of objects: files of other installed packages that this package overrode (*lip-workspace*(7), "Installing and uninstalling"). Each object has required *path* (workspace-relative path), *owner* (the identity of the overridden package), *backup* (64 lowercase hexadecimal digits: the SHA-256 of the saved copy in *.lip/overrides/<backup>*), and optional *executable* (boolean, default *false*: whether the saved copy had mode 0755 off Windows).
+:  An array of objects: files of other installed packages that this package overrode (*lip-workspace*(7), "Installing and uninstalling"). Each object has required *path* (workspace-relative path), *owner* (the identity of the overridden package), *backup* (64 lowercase hexadecimal digits: the SHA-256 of the file that is kept to be restored), and optional *executable* (boolean, default *false*: whether that file was executable off Windows).
 
 A state file whose top-level object has the key *runtime*, or whose *platform* is *"server"* or *"client"*, is invalid: these are the keys of lip before v0.40. A state file that records a package of *github.com/LiteLDev/bds* is read as *lip-compatibility*(7), "Packages of the server" defines.
 
@@ -83,4 +83,4 @@ In an instance, LeviLauncher writes in the *manifest* of a package the member *x
 
 # SEE ALSO
 
-*lip-list*(1), *journal*(5), *lip-modorder*(5), *lip-workspace*(7), *lip-compatibility*(7)
+*lip-list*(1), *lip-modorder*(5), *lip-workspace*(7), *lip-compatibility*(7)

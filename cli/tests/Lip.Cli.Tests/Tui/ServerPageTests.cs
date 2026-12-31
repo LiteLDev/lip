@@ -494,7 +494,7 @@ public sealed class ServerPageTests {
   }
 
   /// From Start until lip run has started the server, while it prepares the system
-  /// (protocol/lip-run.1.scd, step 6), the server is starting, not running: the page, its mark in
+  /// (protocol/lip-run.1.scd, step 4), the server is starting, not running: the page, its mark in
   /// the sidebar and the top bar say so.
   [Theory]
   [InlineData(Language.En)]

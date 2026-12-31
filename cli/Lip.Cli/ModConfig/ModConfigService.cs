@@ -60,7 +60,7 @@ internal sealed record ModConfigCheckResult(string? Reason, bool Null, ConfigRep
 ///
 /// modDirectory is the mod directory; a schema that is a file is inside it. fetch gets the body
 /// of an https URL that a schema reference names, null forbidding them; cache keeps what it got
-/// (the http-&lt;H&gt; entries of protocol/lip-userspace.7.scd, "Cache") and is used when a request
+/// (the http-&lt;H&gt; entries of sdk/INTERNALS.md, "Cache") and is used when a request
 /// fails, null for no cache.
 internal sealed class ModConfigService(
     IFileSystem fileSystem,
