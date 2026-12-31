@@ -48,7 +48,7 @@ jobs:
     needs: validate
     uses: ./.github/workflows/full-check.yml
 
-  # Not for Linux on arm64, where a LeviLamina server does not run (see _check.yml).
+  # Not for Linux on arm64, where a LeviLamina server does not run (see plan-checks.py).
   build:
     name: CLI / Build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
     needs:
