@@ -226,8 +226,8 @@ subprocess:
   ipc:
     - "pipe://./lip-<SID>"                         # host (lip); lip-daemon(1), "Endpoint" (Windows named pipe \\.\pipe\lip-<SID>, owner-only)
     - "unix://<daemon>/daemon.sock"                # host (lip); lip-daemon(1), "Endpoint" (Unix domain socket, mode 0600)
-    - "flock://<workspace>/.lip/lock"              # lip-workspace(7), "Workspace lock" (flock LOCK_EX | CreateFileW share mode 0)
-    - "flock://<workspace>/.lip/server.lock"       # host (lip); lip-workspace(7), "Server lock" (flock LOCK_EX | CreateFileW share mode 0)
+    - "lock://<workspace>/.lip/lock"               # lip-workspace(7), "Workspace lock"
+    - "lock://<workspace>/.lip/server.lock"        # host (lip); lip-workspace(7), "Server lock"
     - "stdio://subprocess"                         # host (lip); lip-daemon(1); lip-run(1), "Standard streams" (pipes to hooks, server, wine)
     - "signal://process"                           # host (lip); lip(1); lip-run(1), "Stopping", "Attaching" (SIGINT/SIGTERM/SIGHUP/SIGKILL/TerminateProcess)
 
