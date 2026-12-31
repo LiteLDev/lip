@@ -85,9 +85,11 @@ type fixtureCase struct {
 	Side               string           `json:"side"`
 	LegacyRoleVariants bool             `json:"legacyRoleVariants"`
 	Game               json.RawMessage  `json:"game"`
+	ReportedGame       json.RawMessage  `json:"reportedGame"`
 	Available          []fixturePackage `json:"available"`
 	Installed          []fixturePackage `json:"installed"`
 	DryRun             bool             `json:"dryRun"`
+	NoDependencies     bool             `json:"noDependencies"`
 	Operation          string           `json:"operation"`
 	Requests           []string         `json:"requests"`
 	Expect             fixtureExpect    `json:"expect"`
@@ -366,6 +368,23 @@ type fixtureWorkspace struct {
 	game   string
 }
 
+// fixtureGame is the build that a game member of a case names: "" for null,
+// otherwise when the case has no such member.
+func fixtureGame(t *testing.T, member json.RawMessage, otherwise string) string {
+	t.Helper()
+	if len(member) == 0 {
+		return otherwise
+	}
+	var game *string
+	if err := json.Unmarshal(member, &game); err != nil {
+		t.Fatal(err)
+	}
+	if game == nil {
+		return ""
+	}
+	return *game
+}
+
 // newFixtureWorkspace prepares the workspace of a case; edit, when not nil,
 // may change each record before it is written.
 func newFixtureWorkspace(t *testing.T, c fixtureCase, edit func(i int, record map[string]any)) *fixtureWorkspace {
@@ -374,17 +393,8 @@ func newFixtureWorkspace(t *testing.T, c fixtureCase, edit func(i int, record ma
 	if side == "" {
 		side = "server"
 	}
-	game := "1.26.60.6"
-	if len(c.Game) > 0 {
-		var g *string
-		if err := json.Unmarshal(c.Game, &g); err != nil {
-			t.Fatal(err)
-		}
-		game = ""
-		if g != nil {
-			game = *g
-		}
-	}
+	game := fixtureGame(t, c.Game, "1.26.60.6")
+	reported := fixtureGame(t, c.ReportedGame, game)
 	base := t.TempDir()
 	root := filepath.Join(base, "ws")
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -400,17 +410,21 @@ func newFixtureWorkspace(t *testing.T, c fixtureCase, edit func(i int, record ma
 		h.builds = builds
 	}
 	state := map[string]any{"format": 4, "side": side, "platform": fixturePlatform}
-	if game != "" {
-		g, ok := versions.ParseGame(game)
+	if reported != "" {
+		g, ok := versions.ParseGame(reported)
 		if !ok {
-			t.Fatalf("bad game %q", game)
+			t.Fatalf("bad game %q", reported)
 		}
-		record := map[string]any{"build": game}
 		if side == "server" {
 			g.BuildHint = "windows"
-			record["build_hint"] = "windows"
 		}
 		h.game = &g
+	}
+	if game != "" {
+		record := map[string]any{"build": game}
+		if side == "server" {
+			record["build_hint"] = "windows"
+		}
 		state["game"] = record
 	}
 	records := []any{}
@@ -525,7 +539,7 @@ func runFixtureCase(t *testing.T, c fixtureCase) {
 	w := newFixtureWorkspace(t, c, nil)
 	beforeRaw, before := w.read(t)
 	ctx := t.Context()
-	opts := engine.OperationOptions{DryRun: c.DryRun}
+	opts := engine.OperationOptions{DryRun: c.DryRun, NoDependencies: c.NoDependencies}
 	var planned []engine.PlannedPackage
 	var err error
 	isPlan := false

@@ -133,14 +133,26 @@ internal sealed class ConformanceEngine
       bool legacyRoleVariants = false,
       IReadOnlyList<FixturePackage>? available = null,
       bool serveBuilds = false,
+      string? cacheDir = null)
+      : this(side, game, game, legacyRoleVariants, available, serveBuilds, cacheDir) {
+  }
+
+  /// A workspace whose state file records game and whose host reports reportedGame.
+  public ConformanceEngine(
+      string side,
+      string? game,
+      string? reportedGame,
+      bool legacyRoleVariants,
+      IReadOnlyList<FixturePackage>? available,
+      bool serveBuilds,
       string? cacheDir = null) {
     _cacheDir = cacheDir;
     Side = side;
     _available = available ?? [];
     GameBuild = game;
     BuildHint = side == "server" ? "windows" : "";
-    if (game is not null) {
-      _game = Lip.Sdk.Versions.Versions.ParseGame(game)! with { BuildHint = BuildHint };
+    if (reportedGame is not null) {
+      _game = Lip.Sdk.Versions.Versions.ParseGame(reportedGame)! with { BuildHint = BuildHint };
     }
 
     Workspace = Directory.CreateDirectory(Path.Join(_base, "ws")).FullName;

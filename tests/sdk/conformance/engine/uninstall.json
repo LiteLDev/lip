@@ -2223,6 +2223,1240 @@
         "noNetwork": true,
         "unordered": true
       }
+    },
+    {
+      "name": "uninstall, no game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": null,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall, another game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": "1.21.132.3",
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall, game reported but not recorded",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall without dependencies, no game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": null,
+      "noDependencies": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall without dependencies, another game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": "1.21.132.3",
+      "noDependencies": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall without dependencies, game reported but not recorded",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "noDependencies": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dry run uninstall, no game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": null,
+      "dryRun": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dry run uninstall, another game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": "1.21.132.3",
+      "dryRun": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dry run uninstall, game reported but not recorded",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "dryRun": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dry run uninstall without dependencies, no game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": null,
+      "noDependencies": true,
+      "dryRun": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dry run uninstall without dependencies, another game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": "1.21.132.3",
+      "noDependencies": true,
+      "dryRun": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "dry run uninstall without dependencies, game reported but not recorded",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "noDependencies": true,
+      "dryRun": true,
+      "installed": [
+        {
+          "id": "example.com/lib",
+          "version": "1.0.0",
+          "explicit": false,
+          "source": "git",
+          "commit": "0aa7db11a4428c78768f998610609e5b8056c47c"
+        },
+        {
+          "id": "example.com/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "4126e0f6778d375cc253e4e1a67f2369632f4d5a",
+          "deps": {
+            "example.com/lib": "^1.0.0",
+            "minecraft": "^1.26.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "example.com/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "example.com/app",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "example.com/target",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "offline": true
+      }
+    },
+    {
+      "name": "every package removed, no game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": null,
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "every package removed, another game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": "1.21.132.3",
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "every package removed, game reported but not recorded",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall on client, no game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "side": "client",
+      "reportedGame": null,
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall on client, another game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "side": "client",
+      "reportedGame": "1.21.132.3",
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall on client, game reported but not recorded",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "side": "client",
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [],
+        "offline": true
+      }
+    },
+    {
+      "name": "uninstall that falls back to resolution, no game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": null,
+      "available": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0"
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true,
+        "queried": [
+          "provided.example/lib"
+        ]
+      }
+    },
+    {
+      "name": "uninstall that falls back to resolution, another game reported",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "reportedGame": "1.21.132.3",
+      "available": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0"
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true,
+        "queried": [
+          "provided.example/lib"
+        ]
+      }
+    },
+    {
+      "name": "uninstall that falls back to resolution, game reported but not recorded",
+      "requirements": [
+        "REQ-WKS-004"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "available": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0"
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/app",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided",
+          "deps": {
+            "provided.example/lib": "^1.0.0"
+          }
+        },
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": false
+          },
+          {
+            "identity": "provided.example/app",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true,
+        "queried": [
+          "provided.example/lib"
+        ]
+      }
+    },
+    {
+      "name": "install that keeps the game, another game reported",
+      "requirements": [
+        "INV-SDK-001"
+      ],
+      "reportedGame": "1.21.132.3",
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "minecraft": "^1.21.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided"
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "dry run install that keeps the game, another game reported",
+      "requirements": [
+        "INV-SDK-001"
+      ],
+      "reportedGame": "1.21.132.3",
+      "dryRun": true,
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "minecraft": "^1.21.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided"
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "update that keeps the game, another game reported",
+      "requirements": [
+        "INV-SDK-001"
+      ],
+      "reportedGame": "1.21.132.3",
+      "available": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.1.0",
+          "deps": {
+            "minecraft": "^1.21.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided"
+        }
+      ],
+      "operation": "update",
+      "requests": [
+        "provided.example/lib"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.1.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "install that keeps the game, game reported but not recorded",
+      "requirements": [
+        "INV-SDK-001"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "minecraft": "^1.26.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided"
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": true
+          },
+          {
+            "identity": "provided.example/new",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "dry run install that keeps the game, game reported but not recorded",
+      "requirements": [
+        "INV-SDK-001"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "dryRun": true,
+      "available": [
+        {
+          "id": "provided.example/new",
+          "version": "1.0.0",
+          "deps": {
+            "minecraft": "^1.26.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided"
+        }
+      ],
+      "operation": "install",
+      "requests": [
+        "provided.example/new"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.0.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
+    },
+    {
+      "name": "update that keeps the game, game reported but not recorded",
+      "requirements": [
+        "INV-SDK-001"
+      ],
+      "game": null,
+      "reportedGame": "1.26.60.6",
+      "available": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.1.0",
+          "deps": {
+            "minecraft": "^1.26.0"
+          }
+        }
+      ],
+      "installed": [
+        {
+          "id": "provided.example/lib",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "provided"
+        }
+      ],
+      "operation": "update",
+      "requests": [
+        "provided.example/lib"
+      ],
+      "expect": {
+        "packages": [
+          {
+            "identity": "provided.example/lib",
+            "version": "1.1.0",
+            "explicit": true
+          }
+        ],
+        "noNetwork": true
+      }
     }
   ]
 }
