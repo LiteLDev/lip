@@ -172,7 +172,24 @@ public sealed record EngineOptions(
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
     IReadOnlyList<string>? ProtectedDirs = null,
-    bool Concurrent = false);
+    bool Concurrent = false) {
+  /// <summary>The options without Concurrent, which is false.</summary>
+  public EngineOptions(
+      string Side,
+      string Platform,
+      string? GithubProxy,
+      bool LegacyRoleVariants,
+      IReadOnlyList<string>? ProtectedDirs)
+      : this(Side, Platform, GithubProxy, LegacyRoleVariants, ProtectedDirs, false) => throw null!;
+
+  /// <summary>Every member but Concurrent.</summary>
+  public void Deconstruct(
+      out string Side,
+      out string Platform,
+      out string? GithubProxy,
+      out bool LegacyRoleVariants,
+      out IReadOnlyList<string>? ProtectedDirs) => throw null!;
+}
 
 /// <summary>
 /// Options for InstallAsync, UpdateAsync, UninstallAsync and SetupAsync (protocol/lip-sdk.3.scd,
