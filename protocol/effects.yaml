@@ -220,8 +220,8 @@ subprocess:
   ipc:
     - "pipe://./lip-<SID>"                         # host (lip); lip-daemon(1), "Endpoint" (Windows; accessible only to its user)
     - "unix://<daemon>/daemon.sock"                # host (lip); lip-daemon(1), "Endpoint" (elsewhere; accessible only to its user)
-    - "lock://<workspace>/.lip/lock"              # lip-workspace(7), "Workspace lock"
-    - "lock://<workspace>/.lip/server.lock"       # host (lip); lip-workspace(7), "Server lock"
+    - "lock://<workspace>/.lip/lock"               # lip-workspace(7), "Workspace lock"
+    - "lock://<workspace>/.lip/server.lock"        # host (lip); lip-workspace(7), "Server lock"
     - "stdio://subprocess"                         # host (lip); lip-daemon(1); lip-run(1), "Standard streams" (pipes to hooks, server, wine)
     - "signal://process"                           # host (lip); lip(1); lip-run(1), "Stopping", "Attaching"
 

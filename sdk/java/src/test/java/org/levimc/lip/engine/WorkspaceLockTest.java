@@ -11,6 +11,10 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+import org.junit.runners.Parameterized.Parameter;
+import org.junit.runners.Parameterized.Parameters;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.ErrorCodes;
 
@@ -35,13 +39,34 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The workspace lock against other processes (lip-workspace(7), "Workspace lock"; REQ-WKS-007). On Windows the other
- * process opens .lip/lock with a share mode of 0, as the SDKs for Go and C# do. Elsewhere it takes the record lock of
- * the Java SDK, and so stands for another process of this SDK only.
+ * The workspace lock against other processes (lip-workspace(7), "Workspace lock"; REQ-WKS-007, INV-WKS-003). The
+ * other process takes the lock as this SDK does, or as lip and the SDKs for Go and C# do: with a share mode of 0 on
+ * Windows, and with a flock and a record lock of the open file on Linux.
  */
+@RunWith(Parameterized.class)
 public class WorkspaceLockTest {
     private static final List<String> OPERATIONS =
             Arrays.asList("install", "uninstall", "setup", "adopt", "recover", "releaseLocalOwner");
+
+    private static final boolean WINDOWS = File.separatorChar == '\\';
+    private static final String NATIVE = "import fcntl, struct, sys\n"
+            + "f = open(sys.argv[1], 'a')\n"
+            + "try:\n"
+            + "    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+            + "    fcntl.fcntl(f, 37, struct.pack('hhqqi4x', fcntl.F_WRLCK, 0, 0, 0, 0))\n" // F_OFD_SETLK
+            + "except OSError:\n"
+            + "    sys.exit(print('busy'))\n"
+            + "print('held', flush=True)\n"
+            + "sys.stdin.read()\n";
+
+    @Parameters(name = "{0}")
+    public static List<String> others() {
+        if (WINDOWS) return Collections.singletonList("lip");
+        return System.getProperty("os.name").equals("Linux") ? Arrays.asList("java", "lip") : Collections.singletonList("java");
+    }
+
+    @Parameter
+    public String kind;
 
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -51,15 +76,14 @@ public class WorkspaceLockTest {
 
     /** The other process: takes the lock, says whether it got it, and holds it until its input ends. */
     public static void main(String[] args) throws IOException {
-        boolean windows = File.separatorChar == '\\';
         Set<OpenOption> options = new HashSet<>(
                 Arrays.asList(StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE));
-        if (windows) {
+        if (WINDOWS) {
             options.addAll(Arrays.asList(ExtendedOpenOption.NOSHARE_READ, ExtendedOpenOption.NOSHARE_WRITE,
                     ExtendedOpenOption.NOSHARE_DELETE));
         }
         try (FileChannel lock = FileChannel.open(new File(args[0]).toPath(), options)) {
-            boolean held = windows || lock.tryLock() != null;
+            boolean held = WINDOWS || lock.tryLock() != null;
             System.out.println(held ? "held" : "busy");
             if (held) System.in.read();
         } catch (FileSystemException e) {
@@ -80,9 +104,12 @@ public class WorkspaceLockTest {
 
     /** Starts the other process, and returns whether it holds the lock. */
     private String startOther() throws Exception {
-        other = new ProcessBuilder(new File(System.getProperty("java.home"), "bin/java").getPath(), "-cp",
-                System.getProperty("java.class.path"), WorkspaceLockTest.class.getName(),
-                new File(w.ws, ".lip/lock").getPath()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        String lock = new File(w.ws, ".lip/lock").getPath();
+        ProcessBuilder command = kind.equals("lip") && !WINDOWS
+                ? new ProcessBuilder("python3", "-c", NATIVE, lock)
+                : new ProcessBuilder(new File(System.getProperty("java.home"), "bin/java").getPath(), "-cp",
+                        System.getProperty("java.class.path"), WorkspaceLockTest.class.getName(), lock);
+        other = command.redirectError(ProcessBuilder.Redirect.INHERIT).start();
         return new BufferedReader(new InputStreamReader(other.getInputStream(), StandardCharsets.UTF_8)).readLine();
     }
 

@@ -10,7 +10,7 @@ public class ServerRunningException(string message, Exception? inner = null)
 
 /// The server lock (protocol/lip-workspace.7.scd, "Server lock"), held by the process that runs the
 /// server of a workspace for as long as lip run runs it, so that at most one server of the
-/// workspace runs. It is the file &lt;root&gt;/.lip/server.lock, opened without sharing.
+/// workspace runs. It is the file &lt;root&gt;/.lip/server.lock, locked by ExclusiveFile.
 public sealed class ServerLock : IDisposable {
   /// The server lock file name inside &lt;root&gt;/.lip/.
   public const string ServerLockFileName = "server.lock";
@@ -60,8 +60,7 @@ public sealed class ServerLock : IDisposable {
     try {
       for (int attempt = 0; ; attempt++) {
         try {
-          ServerLock serverLock = new(fs.FileStream.New(
-              path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1));
+          ServerLock serverLock = new(ExclusiveFile.Open(fs, path));
           RunTrace.Write("lock", $"Acquired the server lock {path}");
           return serverLock;
         }
@@ -101,7 +100,7 @@ public sealed class ServerLock : IDisposable {
       using FileSystemStream stream = fs.FileStream.New(
           path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
           bufferSize: 1);
-      return false;
+      return ExclusiveFile.HasRecordLock(stream);
     }
     catch (IOException ex) when (ex.GetType() == typeof(IOException) && IsLocked(ex)) {
       // What makes Acquire say that the server runs: neither a path that is too long nor a

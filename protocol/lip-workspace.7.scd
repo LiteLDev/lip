@@ -289,7 +289,7 @@ What *lip* and the SDKs write below *.lip* is not a change. An operation that fa
 
 ## Workspace lock
 
-At most one operation, of any process and of any program or SDK that this protocol governs, changes a workspace at a time: it holds the *workspace lock*, *.lip/lock*. The lock ends when the operation ends, or when its process does. Reading the state file, writing *.lip/config.toml* and a dry run do not need it.
+At most one operation, of any process and of any program or SDK that this protocol governs, changes a workspace at a time: it holds the *workspace lock*, *.lip/lock*. The lock ends when the operation ends, or when its process does, also by a crash. Reading the state file, writing *.lip/config.toml* and a dry run do not need it.
 
 *.lip/lock* must not be deleted, renamed or replaced while the lock is held.
 

@@ -23,6 +23,8 @@
   <ItemGroup>
     <!-- For Infrastructure/SelfUpdaterTests, which moved here with SelfUpdater. -->
     <Compile Include="..\..\..\sdk\csharp\tests\Lip.Sdk.Tests\Mcmod\FaultyFileSystem.cs" Link="Infrastructure\FaultyFileSystem.cs" />
+    <!-- For Host/ServerLockTests. -->
+    <Compile Include="..\..\..\sdk\csharp\tests\Lip.Sdk.Tests\PackageFile\LockProcess.cs" Link="Infrastructure\LockProcess.cs" />
   </ItemGroup>
 
   <ItemGroup>
