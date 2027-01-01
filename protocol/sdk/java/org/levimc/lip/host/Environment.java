@@ -2,32 +2,21 @@
 package org.levimc.lip.host;
 
 import java.io.File;
-import java.net.URI;
-import java.util.List;
 
 import okhttp3.OkHttpClient;
 
-/** What the SDK knows of the host system. Android API 28 compatible. */
-public interface Environment {
-    String appName();
+/**
+ * What the SDK knows of the host system. {@link #transport()} sends every HTTP request of the SDK and chooses its
+ * proxy. Android API 28 compatible.
+ */
+public final class Environment {
+    public Environment(String appName, String userAgent, File cacheDir, OkHttpClient transport) { throw new UnsupportedOperationException(); }
 
-    String userAgent();
+    public String appName() { throw new UnsupportedOperationException(); }
 
-    String platform();
+    public String userAgent() { throw new UnsupportedOperationException(); }
 
-    File cacheDir();
+    public File cacheDir() { throw new UnsupportedOperationException(); }
 
-    File dataDir();
-
-    File stateDir();
-
-    String timeZone();
-
-    List<String> locales();
-
-    URI proxyFor(URI url);
-
-    String getEnv(String name);
-
-    OkHttpClient transport();
+    public OkHttpClient transport() { throw new UnsupportedOperationException(); }
 }

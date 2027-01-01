@@ -18,7 +18,7 @@ The lip SDKs for C# (*sdk/csharp*), Go (*sdk/go*) and Java (*sdk/java*) have one
 
 Every item of this page is declared by all three, and an SDK declares no public item that this page lacks, other than the forms that its language requires of a type, such as releasing its resources (*Dispose*, *Close*), its text form (*ToString*, *String*) and its equality (*Equals*, *hashCode*).
 
-An SDK is the generic core of the package manager, the same on every system and for every host. What depends on the system, on the game or on the application belongs to the host: every asset type other than *"self"* and *"zip"*, third-party sources and local content packages, the catalogue (*lip-catalog*(7)), the files of mods and of the server, modpack export, the load order of mods (*lip-modorder*(5)) and the storage of the configuration.
+An SDK is the generic core of the package manager, the same on every system and for every host. What depends on the system, on the game or on the application belongs to the host: every asset type other than *"self"* and *"zip"*, third-party sources and local content packages, the catalogue (*lip-catalog*(7)), the files of mods and of the server, modpack export, the load order of mods (*lip-modorder*(5)) and the configuration.
 
 ## Terms
 
@@ -61,7 +61,7 @@ A data type whose fields are not listed here has those that *protocol/sdk/<langu
 :  a nullable *T*
 :  a *T* that may be *null*
 
-An operation that never fails is declared without the failure. Options of an operation are a data type of their own in every SDK. These names differ from the rule, because they would collide with another name or a reserved word: *packagefile.PackageFile* is *Document* in Go and *PackageFileDocument* in C# and Java; the class of the module *engine* is *EngineFactory* in C# and Java; *host.Host* is *HostServices* in C#; and in Java *DependencyKey.short* is *isShort()* and *Progress.package* is *pkg()*.
+An operation that never fails is declared without the failure. Options of an operation are a data type of their own in every SDK. These names differ from the rule, because they would collide with another name or a reserved word: *packagefile.PackageFile* is *Document* in Go and *PackageFileDocument* in C# and Java; the class of the module *engine* is *EngineFactory* in C# and Java; *host.Host* is *HostServices* and *host.Environment* is *HostEnvironment* in C#; and in Java *DependencyKey.short* is *isShort()* and *Progress.package* is *pkg()*.
 
 ## Errors
 
@@ -96,7 +96,7 @@ A failure of an operation has a *code*, one of the 30 codes below, and a message
 |  *ERR\_PKG\_INTERRUPTED*
 :  recovering an interrupted operation fails (*lip-workspace*(7), "Atomicity", rule 5).
 |  *ERR\_PKG\_INVALID\_ARGUMENT*
-:  a package argument or a request is not valid (*lip*(1), "Package arguments"; *lip-package*(7), "Sources"), or a key, a scope or a value of the configuration is not valid (*lip-config*(1)).
+:  a package argument or a request is not valid (*lip*(1), "Package arguments"; *lip-package*(7), "Sources").
 |  *ERR\_PKG\_INVALID\_PACKAGE*
 :  an archive is not a package, or its package file is not valid (*lip.toml*(5); *lip-package*(7), "Terms"), or a key of its *deps* is not valid (*lip-package*(7), "Dependency kinds").
 |  *ERR\_PKG\_INVALID\_STATE*
@@ -275,10 +275,8 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :[ *Defined by*
 |  *ArchiveSource* (extends *host.ArchiveReader*): *files() → [string]*, *async open(file: string) → bytes*; *sources.directory(path: path) → ArchiveSource*, *sources.zip(path: path) → ArchiveSource*
 :  A directory archive and a ZIP archive.
-|  *GitRemote { url: url, host: Host, githubProxy: string?, cache: ObjectCache? }*: *async listRefs(prefixes: [string]) → {string: string}*, *async listTree(commit: string) → [string]*, *async fetchBlobs(commit: string, paths: [string]) → {string: bytes}*
+|  *GitRemote { url: url, host: Host }*: *async listRefs(prefixes: [string]) → {string: string}*
 :  A git repository over HTTPS. *listRefs* gives only the refs that start with one of *prefixes*.
-|  *ObjectCache*
-:  What a *GitRemote* has fetched, kept for the lifetime of the *ObjectCache*; it writes no file.
 
 *packagefile*: the package file and the state file.
 
@@ -299,24 +297,14 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 |  *async packagefile.migrate(directory: path, answer: Asker) → PackageFile*, *Asker { askValid(question: string, validate: (string) → string?) → string?, note(note: string) }*
 :  *lip-compatibility*(7), "lip pkg migrate". *tests/sdk/conformance/migrate/derive.jsonl.gz*.
 
-*config*: the configuration (*config.toml*(5)).
+*config*: rules for the settings of a host (*config.toml*(5)).
 
 [[ *Item*
 :[ *Defined by*
-|  *Scope: "user" \| "workspace"*; *config.open(host: Host, workspace: path?) → ConfigStore*
-:  The configuration of the two scopes, as *Host.configProvider* stores it ("Configuration of the host"); without a *workspace*, only that of the user.
-|  *async ConfigStore.get(scope: Scope, key: string) → string?*, *async ConfigStore.list(scope: Scope) → [Setting]*, *async ConfigStore.set(scope: Scope, key: string, value: string)*, *async ConfigStore.delete(scope: Scope, key: string)*; *Setting { key: string, value: string? }*
-:  *lip-config*(1).
-|  *config.language*, *config.runHooks*, *config.restart*, *config.githubProxy*
-:  The keys *language*, *run\_hooks*, *restart* and *github\_proxy*.
-|  *config.normalizeGithubProxy(value: string) → string*, *config.isValidGithubProxy(value: string) → bool*, *config.describeGithubProxy(value: string?, configured: bool) → string*, *config.effectiveGithubProxy(value: string?, configured: bool, inMainlandChina: bool) → string*, *config.rewrite(proxy: string, url: url) → url?*
+|  *config.normalizeGithubProxy(value: string) → string*, *config.isValidGithubProxy(value: string) → bool*, *config.rewrite(proxy: string, url: url) → url?*
 :  *config.toml*(5), *github\_proxy*. *normalizeGithubProxy* fails with *ERR\_PKG\_INVALID\_GITHUB\_PROXY* for an invalid value.
-|  *async config.probe(proxy: string, host: Host) → bool*
-:  *lip-tui*(1), "GitHub reachability".
 |  *config.isMainlandChina(timeZone: string, locales: [string]) → bool*
-:  *config.toml*(5), "Region", from the time zone and the locales that the *Environment* of the host gives.
-|  *config.proxyFromEnvironment(url: url, getEnv: Environment) → url?*
-:  *lip*(1), ENVIRONMENT, from the variables that *Environment.getEnv* gives.
+:  *config.toml*(5), "Region".
 
 *host*: the interfaces and types of the host, below:
 
@@ -335,16 +323,18 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 |  *SourceQuery*, *ProvidedVersion*, *ProvidedPackage*
 :  Request and response types of *SourceProvider* ("Host interfaces").
 |  *Host*
-:  The interfaces of "Host interfaces", each but *Environment* optional, as passed to operations.
-|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *AssetHandler*, *SourceProvider*, *ConfigProvider*, *Environment*, *Unattended*
+:  What a host gives to an SDK: its *environment: Environment*, its *config: HostConfig?* and the interfaces of "Host interfaces", each of them optional.
+|  *Environment { appName: string, userAgent: string, cacheDir: path, transport }*, *HostConfig { githubProxy: string, ignoreScripts: bool }*
+:  "Environment and configuration of the host".
+|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *AssetHandler*, *SourceProvider*, *Unattended*
 :  "Host interfaces" and "Unattended hosts".
 
 *engine*: the workspace operations of either side (*lip-workspace*(7)).
 
 [[ *Item*
 :[ *Defined by*
-|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, protectedDirs: [string], concurrent: bool }*
-:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *protectedDirs* names workspace-relative root directories (such as *["mods"]* for LeviMC hosts) that *purge* globs and empty-directory cleanup never delete; *concurrent* (default *false*) lets operations on one workspace overlap ("Concurrent operations").
+|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, legacyRoleVariants: bool, protectedDirs: [string], concurrent: bool }*
+:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *protectedDirs* names workspace-relative root directories (such as *["mods"]* for LeviMC hosts) that *purge* globs and empty-directory cleanup never delete; *concurrent* (default *false*) lets operations on one workspace overlap ("Concurrent operations"). Fails with *ERR\_PKG\_INVALID\_GITHUB\_PROXY* when *HostConfig.githubProxy* is neither empty nor valid.
 |  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool }*
 :  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies.
 |  *async Engine.plan(requests: [string], update: bool) → [PlannedPackage]*, *PlannedPackage { identity: string, version: string, action: "install" \| "uninstall" \| "replace" \| "mark", fromToothJson: bool, game: GameVersion? }*
@@ -370,13 +360,6 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 |  *async Engine.cacheClean()*, *async Engine.cacheSize() → int*
 :  *lip-cache*(1); the bytes of the files of the cache.
 
-*Configuration of an operation*
-
-*Engine.plan*, *Engine.install*, *Engine.update*, *Engine.uninstall*, *Engine.planSetup* and *Engine.setup* follow the user configuration as it is when they start; the other operations do not read it. When it cannot be read, they fail, changing nothing.
-
-- *github\_proxy*: *EngineOptions.githubProxy* takes its place when it is present, *""* being direct. When it is absent, GitHub requests are sent as *config.toml*(5), *github\_proxy* defines, or directly when *Host.configProvider* is absent.
-- *run\_hooks*: with *false*, no hook command runs, as with *ignoreScripts*.
-
 *Planning*
 
 *Engine.plan* and *Engine.planSetup* return which packages an operation installs, replaces, uninstalls and marks, and which game it installs, without changing the workspace or calling *Confirmer*. They download no asset, call no *AssetHandler.planInstall* and check no file conflict. They fail with *ERR\_PKG\_UNSUPPORTED\_ASSET* when a package to install has an asset type that is neither built in nor handled, and report to the *Reporter* the planned changes and the hook commands that would need a confirmation. A dry run (*OperationOptions.dryRun*) still obtains and validates every asset.
@@ -401,7 +384,7 @@ Each operation stays atomic by itself: a failure or cancellation undoes only its
 
 ## Host interfaces
 
-A host implements these interfaces, and gives them to the SDK.
+A host implements these interfaces, and gives them to the SDK in its *Host*.
 
 [[ *Interface*
 :[ *Members*
@@ -424,28 +407,23 @@ A host implements these interfaces, and gives them to the SDK.
 |  *SourceProvider*
 :  *handlesLocation(location: string) → bool*; *async listVersions(query: SourceQuery) → [ProvidedVersion]*; *async readPackage(query: SourceQuery, version: string) → ProvidedPackage*; *async readLocal(path: path, side: string, platform: string) → ProvidedPackage?*
 :  The remote sources that are no git repository, such as *curseforge.com/<project>*, and the local paths that the SDK reads no package from (*lip-package*(7), "Local paths"). A location that *handlesLocation* accepts is read through *listVersions* and *readPackage*, and its packages have no commit. The archive of a *ProvidedPackage* of *readLocal* with *localStore* is kept as "Local content" says.
-|  *ConfigProvider*
-:  *async get(workspace: path?, key: string) → string?*; *async list(workspace: path?) → {string: string}*; *async set(workspace: path?, key: string, value: string)*; *async delete(workspace: path?, key: string)*
-:  The configuration as the host stores it: that of the user when *workspace* is absent, and otherwise that of the workspace *workspace* ("Configuration of the host"). *get* returns absent for a key without a stored value, and *delete* of such a key succeeds. It must be safe to call from several threads.
-|  *Environment*
-:  *appName: string*, *userAgent: string*, *platform: string*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
-:  What the SDK knows of the system through its host: the name of the host in messages, the User-Agent of its HTTP requests, the platform of the system, the directories of *lip-userspace*(7) or those of the host, the time zone and the locales of the user, the proxy of the system, the environment variables, and the HTTP transport that sends every HTTP request of the SDK.
 
-*Configuration of the host*
+*Environment and configuration of the host*
 
-An SDK reads and changes the configuration only through *Host.configProvider*; it uses no configuration file. The keys, their scopes, values and defaults are those of *config.toml*(5), a boolean being *"true"* or *"false"*.
+*Environment* is what the SDK knows of the system: the name of the host in messages and in the User-Agent of its git requests, the User-Agent of its other HTTP requests, the directory of its cache (*lip-cache*(1)), which *Engine.cacheClean* deletes with all it holds, and the HTTP transport that sends every HTTP request of the SDK. The transport chooses the proxy of a request (*lip*(1), ENVIRONMENT), never the SDK.
 
-- A key that is not one of the scope, a value that is not valid, and the workspace scope without a workspace fail before the *ConfigProvider* is called: with *ERR\_PKG\_INVALID\_GITHUB\_PROXY* for a value of *github\_proxy*, and otherwise with *ERR\_PKG\_INVALID\_ARGUMENT*.
-- A stored value that is not valid counts as none, and the *Reporter* gets a warning that names the key and not the value. Stored keys that are not keys of the scope are ignored.
-- When *Host.configProvider* is absent, no key has a stored value, and *ConfigStore.set* and *ConfigStore.delete* fail with *ERR\_PKG\_OPERATION\_FAILED*.
+*HostConfig* holds the settings of the user that an SDK follows; when *Host.config* is absent, each has its default. The host reads, checks and stores the settings, and gives a changed one with the *Host* of the next engine.
 
-*tests/sdk/conformance/config/cases.json* holds these cases, and those of *github\_proxy* in "Configuration of an operation".
+- *githubProxy*: how GitHub requests are sent, as *config.toml*(5), *github\_proxy* defines; *""*, the default, is direct. The automatic proxy is a choice of the host.
+- *ignoreScripts*: with *true*, no hook command runs, as with *OperationOptions.ignoreScripts*; default *false*.
+
+*tests/sdk/conformance/config/cases.json* holds cases of both.
 
 *Unattended hosts*
 
 When the host can ask nobody, its *Confirmer.confirmGame* answers *false*, unless the user accepted the license of the game beforehand (*lip-setup*(1), "The license"), and its *Confirmer.confirmHooks* answers as its setting to assume yes says. The ready-made confirmer of an SDK, *Unattended* in Go and C# and *UNATTENDED* in Java, answers *false* to *confirmGame* and *true* to *confirmHooks*.
 
-An SDK computes no directory of the system, reads no environment variable, setting, registry or file of the system, runs no program and starts no process: it asks its host. It sends every HTTP request through *Environment.transport*, with the proxy that *lip*(1), ENVIRONMENT names, and otherwise the one that *Environment.proxyFor* gives.
+An SDK computes no directory of the system, reads no environment variable, setting, registry or file of the system, runs no program and starts no process: it asks its host. It sends every HTTP request through *Environment.transport*.
 
 An SDK asks its host nothing about the packages that an operation uninstalls or replaces, other than whether their hook commands may run. A host that wants the user to see them shows them first, from *Engine.plan*.
 

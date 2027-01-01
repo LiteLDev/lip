@@ -30,7 +30,7 @@ The *value* of a configuration key is the value the file gives it; when the file
 
 *lip config set* and *lip config delete* (*lip-config*(1)) write the file of the scope atomically, with *format* and without the keys at their default and the keys that have no value. Writing *.lip/config.toml* creates *.lip* when it is missing.
 
-These files are those of *lip*. Another host stores the configuration in its own way, with the same keys, values and defaults (*lip-sdk*(3), "Configuration of the host").
+These files are those of *lip*. Another host stores its settings in its own way, and gives an SDK those that it follows (*lip-sdk*(3), "Environment and configuration of the host").
 
 ## User configuration
 
@@ -65,7 +65,7 @@ The user is *in mainland China* when the time zone of the system, or a locale of
 - The time zone is *Asia/Shanghai*, *Asia/Chongqing*, *Asia/Chungking*, *Asia/Harbin*, *Asia/Urumqi* or *PRC*, or, on Windows, *China Standard Time*; compared ASCII case-insensitively.
 - A locale is, on Windows, the name of the display language and that of the format locale of the user, such as *zh-CN*; elsewhere, each value of the environment variables *LC\_ALL*, *LC\_MESSAGES* and *LANG* of the client (*lip-daemon*(1)) that is not empty, without what follows its first *.* or *@*. Its subtags are its parts between *-* and *\_*. A locale says so when one of its subtags after the first is *CN*, or when it is the single subtag *zh*; compared ASCII case-insensitively. So *zh\_CN.UTF-8* and *zh* say so, and *zh-Hans*, *zh\_TW* and *en\_US* do not.
 
-LeviLauncher and LeviLauncher for Android decide the same way. The host reads the time zone of the system and the locales of the user, never an SDK: an SDK decides from those that the *Environment* of its host gives (*lip-sdk*(3), "Host interfaces"), by *config.isMainlandChina*.
+LeviLauncher and LeviLauncher for Android decide the same way. The host reads the time zone of the system and the locales of the user, never an SDK; *config.isMainlandChina* decides from them (*lip-sdk*(3), "Modules").
 
 *run\_hooks* says whether the workspace operations run the hook commands of packages: with *false*, none runs, as with *--no-hooks*; with *true*, those that the user lets run (*lip-workspace*(7), "Confirming hook commands").
 

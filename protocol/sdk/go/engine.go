@@ -17,7 +17,6 @@ import (
 type EngineOptions struct {
 	Side               string   `json:"side"`
 	Platform           string   `json:"platform"`
-	GithubProxy        *string  `json:"githubProxy,omitempty"`
 	LegacyRoleVariants bool     `json:"legacyRoleVariants"`
 	ProtectedDirs      []string `json:"protectedDirs,omitempty"`
 	Concurrent         bool     `json:"concurrent,omitempty"`

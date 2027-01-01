@@ -5,21 +5,19 @@ import java.util.List;
 
 /** Environment options for {@link EngineFactory#open}: {@link #side()} is "server" or "client". */
 public final class EngineOptions {
-    public EngineOptions(String side, String platform, String githubProxy,
+    public EngineOptions(String side, String platform,
             boolean legacyRoleVariants) { throw new UnsupportedOperationException(); }
 
-    public EngineOptions(String side, String platform, String githubProxy,
+    public EngineOptions(String side, String platform,
             boolean legacyRoleVariants, List<String> protectedDirs) { throw new UnsupportedOperationException(); }
 
     /** {@code concurrent} lets operations on one workspace overlap. */
-    public EngineOptions(String side, String platform, String githubProxy,
+    public EngineOptions(String side, String platform,
             boolean legacyRoleVariants, List<String> protectedDirs, boolean concurrent) { throw new UnsupportedOperationException(); }
 
     public String side() { throw new UnsupportedOperationException(); }
 
     public String platform() { throw new UnsupportedOperationException(); }
-
-    public String githubProxy() { throw new UnsupportedOperationException(); }
 
     public boolean legacyRoleVariants() { throw new UnsupportedOperationException(); }
 

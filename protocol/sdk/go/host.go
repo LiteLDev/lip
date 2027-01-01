@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
 
 	"github.com/LiteLDev/lip/sdk/go/versions"
 )
@@ -227,36 +226,23 @@ type Confirmer interface {
 // assume yes: ConfirmHooks answers true and ConfirmGame answers false.
 var Unattended Confirmer
 
-// ConfigProvider stores the configuration for the SDK: of the user when
-// workspace is nil, otherwise of the workspace at that absolute path.
-// Implementations must be safe for concurrent use.
-type ConfigProvider interface {
-	// Get returns the stored value of key, nil when it has none.
-	Get(ctx context.Context, workspace *string, key string) (*string, error)
-	// List returns the stored values by key.
-	List(ctx context.Context, workspace *string) (map[string]string, error)
-	Set(ctx context.Context, workspace *string, key, value string) error
-	// Delete removes the value of key, and succeeds when it has none.
-	Delete(ctx context.Context, workspace *string, key string) error
+// Environment tells the SDK about the host system. Transport sends every HTTP
+// request of the SDK and chooses its proxy.
+type Environment struct {
+	AppName   string            `json:"appName"`
+	UserAgent string            `json:"userAgent"`
+	CacheDir  string            `json:"cacheDir"`
+	Transport http.RoundTripper `json:"-"`
 }
 
-// Environment tells the SDK about the host system. The SDK reads no system
-// directory, environment variable, setting or proxy directly.
-type Environment interface {
-	AppName() string
-	UserAgent() string
-	Platform() string
-	CacheDir() string
-	DataDir() string
-	StateDir() string
-	TimeZone() string
-	Locales() []string
-	ProxyFor(u *url.URL) (*url.URL, error)
-	GetEnv(name string) (string, bool)
-	Transport() http.RoundTripper
+// HostConfig holds the settings of the user that the SDK follows: GithubProxy is
+// a github_proxy value, "" being direct; with IgnoreScripts no hook command runs.
+type HostConfig struct {
+	GithubProxy   string `json:"githubProxy"`
+	IgnoreScripts bool   `json:"ignoreScripts"`
 }
 
-// Host bundles the host interfaces passed explicitly to SDK operations.
+// Host bundles what a host gives to SDK operations.
 type Host struct {
 	GameProvider   GameProvider
 	CommandRunner  CommandRunner
@@ -264,6 +250,6 @@ type Host struct {
 	Confirmer      Confirmer
 	AssetHandler   AssetHandler
 	SourceProvider SourceProvider
-	ConfigProvider ConfigProvider
+	Config         *HostConfig
 	Environment    Environment
 }

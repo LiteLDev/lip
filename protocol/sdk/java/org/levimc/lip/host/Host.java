@@ -1,7 +1,7 @@
 // The declarations of the lip SDK for Java. What they do is defined by protocol/lip-sdk.3.scd.
 package org.levimc.lip.host;
 
-/** Bundle of host interfaces passed explicitly to SDK operations. */
+/** What a host gives to SDK operations. */
 public final class Host {
     public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter,
             Confirmer confirmer, Environment environment) { throw new UnsupportedOperationException(); }
@@ -12,7 +12,7 @@ public final class Host {
 
     public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter,
             Confirmer confirmer, AssetHandler assetHandler, SourceProvider sourceProvider,
-            ConfigProvider configProvider, Environment environment) { throw new UnsupportedOperationException(); }
+            HostConfig config, Environment environment) { throw new UnsupportedOperationException(); }
 
     public GameProvider gameProvider() { throw new UnsupportedOperationException(); }
 
@@ -26,8 +26,8 @@ public final class Host {
 
     public SourceProvider sourceProvider() { throw new UnsupportedOperationException(); }
 
-    /** Null when the host stores no configuration. */
-    public ConfigProvider configProvider() { throw new UnsupportedOperationException(); }
+    /** Null for the defaults. */
+    public HostConfig config() { throw new UnsupportedOperationException(); }
 
     public Environment environment() { throw new UnsupportedOperationException(); }
 }

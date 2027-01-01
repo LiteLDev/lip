@@ -129,7 +129,6 @@ public sealed class Engine {
 public sealed record EngineOptions(
     string Side,
     string Platform,
-    string? GithubProxy = null,
     bool LegacyRoleVariants = false,
     IReadOnlyList<string>? ProtectedDirs = null,
     bool Concurrent = false) {
@@ -137,16 +136,14 @@ public sealed record EngineOptions(
   public EngineOptions(
       string Side,
       string Platform,
-      string? GithubProxy,
       bool LegacyRoleVariants,
       IReadOnlyList<string>? ProtectedDirs)
-      : this(Side, Platform, GithubProxy, LegacyRoleVariants, ProtectedDirs, false) => throw null!;
+      : this(Side, Platform, LegacyRoleVariants, ProtectedDirs, false) => throw null!;
 
   /// <summary>Every member but Concurrent.</summary>
   public void Deconstruct(
       out string Side,
       out string Platform,
-      out string? GithubProxy,
       out bool LegacyRoleVariants,
       out IReadOnlyList<string>? ProtectedDirs) => throw null!;
 }

@@ -1,44 +1,16 @@
 {
-  "store": [
-    {"description": "the defaults of the user scope", "stored": {"user": {}, "workspace": {}}, "operation": "list", "scope": "user", "result": {"github_proxy": null, "language": null, "run_hooks": "true"}},
-    {"description": "the defaults of the workspace scope", "stored": {"user": {}, "workspace": {}}, "operation": "list", "scope": "workspace", "result": {"restart": "never"}},
-    {"description": "stored values, and a key that is not one of the scope", "stored": {"user": {"github_proxy": "https://proxy.example/", "language": "zh-Hans", "run_hooks": "false", "restart": "on-failure", "other": "x"}, "workspace": {}}, "operation": "list", "scope": "user", "result": {"github_proxy": "https://proxy.example/", "language": "zh-Hans", "run_hooks": "false"}},
-    {"description": "each scope has its own values", "stored": {"user": {"restart": "never"}, "workspace": {"restart": "on-failure"}}, "operation": "get", "scope": "workspace", "key": "restart", "result": "on-failure"},
-    {"description": "a key without a value and a default", "stored": {"user": {}, "workspace": {}}, "operation": "get", "scope": "user", "key": "language", "result": null},
-    {"description": "an empty github_proxy is a value", "stored": {"user": {"github_proxy": ""}, "workspace": {}}, "operation": "get", "scope": "user", "key": "github_proxy", "result": ""},
-    {"description": "an invalid stored value has the default", "stored": {"user": {"run_hooks": "maybe"}, "workspace": {}}, "operation": "get", "scope": "user", "key": "run_hooks", "result": "true", "warnings": ["run_hooks"]},
-    {"description": "only the invalid stored values are left out", "stored": {"user": {"github_proxy": "example.com/mirror", "language": "fr", "run_hooks": "false"}, "workspace": {}}, "operation": "list", "scope": "user", "result": {"github_proxy": null, "language": null, "run_hooks": "false"}, "warnings": ["github_proxy", "language"]},
-    {"description": "an invalid stored value of the workspace", "stored": {"user": {}, "workspace": {"restart": "always"}}, "operation": "get", "scope": "workspace", "key": "restart", "result": "never", "warnings": ["restart"]},
-    {"description": "setting a key keeps the others", "stored": {"user": {"github_proxy": "", "other": "x"}, "workspace": {}}, "operation": "set", "scope": "user", "key": "language", "value": "en", "after": {"user": {"github_proxy": "", "other": "x", "language": "en"}, "workspace": {}}},
-    {"description": "setting a key of the workspace", "stored": {"user": {"language": "en"}, "workspace": {}}, "operation": "set", "scope": "workspace", "key": "restart", "value": "on-failure", "after": {"user": {"language": "en"}, "workspace": {"restart": "on-failure"}}},
-    {"description": "setting an empty github_proxy", "stored": {"user": {}, "workspace": {}}, "operation": "set", "scope": "user", "key": "github_proxy", "value": "", "after": {"user": {"github_proxy": ""}, "workspace": {}}},
-    {"description": "deleting a key", "stored": {"user": {"github_proxy": "https://proxy.example/", "run_hooks": "false"}, "workspace": {}}, "operation": "delete", "scope": "user", "key": "github_proxy", "after": {"user": {"run_hooks": "false"}, "workspace": {}}},
-    {"description": "deleting a key without a value", "stored": {"user": {}, "workspace": {}}, "operation": "delete", "scope": "workspace", "key": "restart", "after": {"user": {}, "workspace": {}}},
-    {"description": "an unknown key", "stored": {"user": {}, "workspace": {}}, "operation": "get", "scope": "user", "key": "go_module_proxy", "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "a key of the other scope", "stored": {"user": {}, "workspace": {}}, "operation": "set", "scope": "user", "key": "restart", "value": "never", "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "deleting a key of the other scope", "stored": {"user": {}, "workspace": {}}, "operation": "delete", "scope": "workspace", "key": "language", "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "an invalid language", "stored": {"user": {}, "workspace": {}}, "operation": "set", "scope": "user", "key": "language", "value": "fr", "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "an invalid run_hooks", "stored": {"user": {}, "workspace": {}}, "operation": "set", "scope": "user", "key": "run_hooks", "value": "no", "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "an invalid restart", "stored": {"user": {}, "workspace": {}}, "operation": "set", "scope": "workspace", "key": "restart", "value": "always", "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "an invalid github_proxy", "stored": {"user": {}, "workspace": {}}, "operation": "set", "scope": "user", "key": "github_proxy", "value": "example.com/mirror", "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
-    {"description": "the workspace scope without a workspace", "stored": {"user": {}, "workspace": {}}, "operation": "get", "scope": "workspace", "key": "restart", "noWorkspace": true, "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "setting in the workspace scope without a workspace", "stored": {"user": {}, "workspace": {}}, "operation": "set", "scope": "workspace", "key": "restart", "value": "never", "noWorkspace": true, "error": "ERR_PKG_INVALID_ARGUMENT"},
-    {"description": "the user scope without a workspace", "stored": {"user": {"run_hooks": "false"}, "workspace": {}}, "operation": "get", "scope": "user", "key": "run_hooks", "noWorkspace": true, "result": "false"},
-    {"description": "a host without a provider: the defaults", "stored": null, "operation": "list", "scope": "user", "result": {"github_proxy": null, "language": null, "run_hooks": "true"}},
-    {"description": "a host without a provider: a key of the workspace", "stored": null, "operation": "get", "scope": "workspace", "key": "restart", "result": "never"},
-    {"description": "a host without a provider: setting", "stored": null, "operation": "set", "scope": "user", "key": "language", "value": "en", "error": "ERR_PKG_OPERATION_FAILED"},
-    {"description": "a host without a provider: deleting", "stored": null, "operation": "delete", "scope": "user", "key": "language", "error": "ERR_PKG_OPERATION_FAILED"},
-    {"description": "a host without a provider: an invalid value", "stored": null, "operation": "set", "scope": "user", "key": "language", "value": "fr", "error": "ERR_PKG_INVALID_ARGUMENT"}
-  ],
   "githubProxy": [
-    {"description": "the option wins over the stored value", "option": "https://option.example/", "provider": true, "stored": "https://proxy.example/", "timeZone": "Asia/Shanghai", "host": "option.example"},
-    {"description": "an empty option is direct", "option": "", "provider": true, "stored": "https://proxy.example/", "timeZone": "Asia/Shanghai", "host": "github.com"},
-    {"description": "the option without a provider", "option": "https://option.example/", "provider": false, "stored": null, "timeZone": "UTC", "host": "option.example"},
-    {"description": "the stored value", "option": null, "provider": true, "stored": "https://proxy.example/", "timeZone": "UTC", "host": "proxy.example"},
-    {"description": "an empty stored value is direct", "option": null, "provider": true, "stored": "", "timeZone": "Asia/Shanghai", "host": "github.com"},
-    {"description": "no value in mainland China", "option": null, "provider": true, "stored": null, "timeZone": "Asia/Shanghai", "host": "gh-proxy.org"},
-    {"description": "no value elsewhere", "option": null, "provider": true, "stored": null, "timeZone": "UTC", "host": "github.com"},
-    {"description": "an invalid stored value is no value", "option": null, "provider": true, "stored": "example.com/mirror", "timeZone": "UTC", "host": "github.com"},
-    {"description": "no provider is direct, in mainland China as well", "option": null, "provider": false, "stored": null, "timeZone": "Asia/Shanghai", "host": "github.com"}
+    {"description": "a proxy", "config": {"githubProxy": "https://proxy.example/", "ignoreScripts": false}, "host": "proxy.example"},
+    {"description": "a proxy without a final slash", "config": {"githubProxy": "https://proxy.example/mirror", "ignoreScripts": false}, "host": "proxy.example"},
+    {"description": "a proxy that ends with the URL of GitHub", "config": {"githubProxy": "https://proxy.example/https://github.com", "ignoreScripts": false}, "host": "proxy.example"},
+    {"description": "an empty proxy is direct", "config": {"githubProxy": "", "ignoreScripts": false}, "host": "github.com"},
+    {"description": "no configuration is direct", "config": null, "host": "github.com"},
+    {"description": "a proxy without a scheme", "config": {"githubProxy": "example.com/mirror", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"}
+  ],
+  "ignoreScripts": [
+    {"description": "the configuration turns them off", "config": {"githubProxy": "", "ignoreScripts": true}, "option": false, "run": false},
+    {"description": "the option turns them off", "config": {"githubProxy": "", "ignoreScripts": false}, "option": true, "run": false},
+    {"description": "neither turns them off", "config": {"githubProxy": "", "ignoreScripts": false}, "option": false, "run": true},
+    {"description": "no configuration", "config": null, "option": false, "run": true}
   ]
 }
