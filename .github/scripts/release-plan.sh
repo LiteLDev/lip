@@ -62,7 +62,7 @@ if [ "$GITHUB_REF" != "refs/heads/$from" ]; then
   cut=false code=0
   git ls-remote --exit-code --heads origin "refs/heads/$from" > /dev/null || code=$?
   if [ "$code" -eq 2 ]; then
-    [ -z "$beta$stable" ] || fail "There is no $from, though $LINE has been released from it: push it again."
+    [ -z "$beta$stable" ] || fail "There is no $from, though $LINE has been released from it. To patch an old line, push it again."
     cut=true
   elif [ "$code" -ne 0 ]; then
     fail "Could not tell whether there is a $from."

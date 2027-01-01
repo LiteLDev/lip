@@ -15,6 +15,7 @@ name: Release
 #     -> build (5 targets, versioned, with CurseForge API key)
 #     -> release (push vX.Y.Z tag on the tested commit and create GitHub Release)
 #     -> nuget / go (push sdk/go/vX.Y.Z) / jitpack
+#     -> prune, once all of X.Y.0 is out: delete the release/* branches of the lines before it
 #
 # A branch is released by the release.yml that it has. When a job fails for no fault of the commit, run
 # the failed jobs of that run again. The CLI and the three SDKs share one version. NuGet trusts this
@@ -234,3 +235,21 @@ jobs:
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
         run: bash .github/scripts/release-jitpack.sh
+
+  # Not for a patch, so that a branch that was pushed again to patch an old line stays.
+  prune:
+    name: Delete old release branches
+    if: inputs.stage == 'release' && endsWith(needs.plan.outputs.version, '.0')
+    runs-on: ubuntu-latest
+    needs:
+      - plan
+      - nuget
+      - go
+      - jitpack
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash .github/scripts/release-prune.sh
