@@ -1,8 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using IdsApi = Lip.Sdk.Ids.Ids;
-using PackageFileApi = Lip.Sdk.PackageFile.PackageFile;
-using VersionsApi = Lip.Sdk.Versions.Versions;
 
 namespace Lip.Sdk.Tests.PublicApi;
 
@@ -14,12 +11,12 @@ public sealed class ConformanceTests {
 
     // REQ-PKG-001, INV-SDK-001: IsValidId reports rejection as false.
     Assert.All(fixture.RootElement.GetProperty("valid").EnumerateArray(),
-        id => Assert.True(IdsApi.IsValidId(id.GetString()!), id.GetString()));
+        id => Assert.True(LipClient.IsValidId(id.GetString()!), id.GetString()));
     Assert.All(fixture.RootElement.GetProperty("invalid").EnumerateArray(),
-        id => Assert.False(IdsApi.IsValidId(id.GetString()!), id.GetString()));
-    Assert.True(IdsApi.IsValidId("github.com/LiteLDev/LeviOptimize"));
-    Assert.False(IdsApi.IsValidId("github.com/LiteLDev/Levi Optimize"));
-    Assert.False(IdsApi.IsValidId("HTTPS://github.com/LiteLDev/LeviOptimize"));
+        id => Assert.False(LipClient.IsValidId(id.GetString()!), id.GetString()));
+    Assert.True(LipClient.IsValidId("github.com/LiteLDev/LeviOptimize"));
+    Assert.False(LipClient.IsValidId("github.com/LiteLDev/Levi Optimize"));
+    Assert.False(LipClient.IsValidId("HTTPS://github.com/LiteLDev/LeviOptimize"));
   }
 
   [Fact]
@@ -38,7 +35,7 @@ public sealed class ConformanceTests {
           Conformance.StringOrNull(item, "canonical"));
 
       // REQ-PKG-002, INV-SDK-001
-      Assert.Equal(expected, IdsApi.ClassifyDependency(key, item.GetProperty("value").GetString()!));
+      Assert.Equal(expected, LipClient.ClassifyDependency(key, item.GetProperty("value").GetString()!));
     }
 
     foreach (JsonElement item in fixture.RootElement.GetProperty("invalid").EnumerateArray()) {
@@ -46,7 +43,7 @@ public sealed class ConformanceTests {
       string value = item.GetProperty("value").GetString()!;
       // REQ-PKG-002, REQ-SDK-001
       LipException error = Assert.ThrowsAny<LipException>(
-          () => IdsApi.ClassifyDependency(key, value));
+          () => LipClient.ClassifyDependency(key, value));
       Assert.Equal(ErrorCodes.PkgInvalidArgument, error.Code);
     }
   }
@@ -69,7 +66,7 @@ public sealed class ConformanceTests {
         """);
 
     // REQ-PKG-002, REQ-SDK-001: the enclosing document is an invalid package.
-    LipException error = Assert.ThrowsAny<LipException>(() => PackageFileApi.Parse(manifest));
+    LipException error = Assert.ThrowsAny<LipException>(() => LipClient.ParsePackageFile(manifest));
     Assert.Equal(ErrorCodes.PkgInvalidPackage, error.Code);
   }
 
@@ -86,7 +83,7 @@ public sealed class ConformanceTests {
       string? release = Conformance.StringOrNull(item, "release");
       string? patch = Conformance.StringOrNull(item, "patch");
       GameVersion? expected = release is null ? null : new GameVersion(build, release, patch, "");
-      Assert.Equal(expected, VersionsApi.ParseGame(build));
+      Assert.Equal(expected, LipClient.ParseGameVersion(build));
     }
   }
 
@@ -101,18 +98,18 @@ public sealed class ConformanceTests {
   public void ParseLink_MatchesTheLinkAndPackageArgumentOrRejectsTheInput() {
     using JsonDocument fixture = Conformance.Json("deeplink", "cases.json");
     foreach (JsonElement item in fixture.RootElement.GetProperty("valid").EnumerateArray()) {
-      DeepLink link = IdsApi.ParseLink(item.GetProperty("uri").GetString()!);
+      DeepLink link = LipClient.ParseLink(item.GetProperty("uri").GetString()!);
 
       // REQ-URI-001, INV-SDK-001, INV-URI-001
       Assert.Equal(Link(item), link);
       Assert.Equal(item.GetProperty("packageArgument").GetString(), link.PackageArgument());
-      Assert.Equal(link, IdsApi.ParseLink(IdsApi.FormatLink(link)));
+      Assert.Equal(link, LipClient.ParseLink(link.Format()));
     }
 
     foreach (JsonElement item in fixture.RootElement.GetProperty("invalid").EnumerateArray()) {
       string uri = item.GetProperty("uri").GetString()!;
       // REQ-URI-001, REQ-SDK-001: this includes whitespace at either end of the URI.
-      LipException error = Assert.ThrowsAny<LipException>(() => IdsApi.ParseLink(uri));
+      LipException error = Assert.ThrowsAny<LipException>(() => LipClient.ParseLink(uri));
       Assert.Equal(ErrorCodes.PkgInvalidArgument, error.Code);
     }
   }
@@ -122,11 +119,11 @@ public sealed class ConformanceTests {
     using JsonDocument fixture = Conformance.Json("deeplink", "cases.json");
     foreach (JsonElement item in fixture.RootElement.GetProperty("format").EnumerateArray()) {
       DeepLink original = Link(item);
-      string uri = IdsApi.FormatLink(original);
+      string uri = original.Format();
 
       // REQ-URI-001, INV-URI-001, INV-SDK-001
       Assert.Equal(item.GetProperty("uri").GetString(), uri);
-      Assert.Equal(original, IdsApi.ParseLink(uri));
+      Assert.Equal(original, LipClient.ParseLink(uri));
     }
   }
 
@@ -140,7 +137,7 @@ public sealed class ConformanceTests {
     DeepLink link = new("install", modulePath, "", "", "");
 
     // REQ-URI-001, REQ-SDK-001: invalid module paths are not trimmed or encoded.
-    LipException error = Assert.ThrowsAny<LipException>(() => IdsApi.FormatLink(link));
+    LipException error = Assert.ThrowsAny<LipException>(() => link.Format());
     Assert.Equal(ErrorCodes.PkgInvalidArgument, error.Code);
   }
 
@@ -151,14 +148,14 @@ public sealed class ConformanceTests {
     DeepLink link = new("install", path, "", "", "");
 
     // REQ-URI-001, INV-URI-001
-    Assert.Equal(prefix + path, IdsApi.FormatLink(link));
-    Assert.Equal(link, IdsApi.ParseLink(prefix + path));
+    Assert.Equal(prefix + path, link.Format());
+    Assert.Equal(link, LipClient.ParseLink(prefix + path));
 
     // REQ-URI-001, REQ-SDK-001: both operations reject a 2049-character link.
     LipException parseError = Assert.ThrowsAny<LipException>(
-        () => IdsApi.ParseLink(prefix + path + "a"));
+        () => LipClient.ParseLink(prefix + path + "a"));
     LipException formatError = Assert.ThrowsAny<LipException>(
-        () => IdsApi.FormatLink(link with { ModulePath = path + "a" }));
+        () => (link with { ModulePath = path + "a" }).Format());
     Assert.Equal(ErrorCodes.PkgInvalidArgument, parseError.Code);
     Assert.Equal(ErrorCodes.PkgInvalidArgument, formatError.Code);
   }

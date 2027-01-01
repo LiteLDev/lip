@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Flurl;
-using Lip.Sdk.Git;
-using Lip.Sdk.Json;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Json;
 using Semver;
 
 namespace Lip.Sdk.RegressionTests.Git;

@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Engine;
-using SdkEngine = Lip.Sdk.Engine.Engine;
+using Lip.Sdk.Internal.Engine;
 
 namespace Lip.Sdk.Tests.Engine;
 
@@ -95,8 +94,8 @@ internal sealed class ConcurrentWorkspace : IDisposable {
 
   public static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-  public SdkEngine Open(bool concurrent = true) =>
-      Ws.Open(new EngineOptions("server", ConformanceEngine.Platform, Concurrent: concurrent));
+  public WorkspaceLip Open(bool concurrent = true) =>
+      Ws.Open(new HostProfile("server", ConformanceEngine.Platform, Concurrent: concurrent));
 
   public void Dispose() {
     _gate.TrySetResult();
@@ -175,7 +174,7 @@ internal sealed class ConcurrentWorkspace : IDisposable {
     return response;
   }
 
-  public Task Run(SdkEngine engine, ConcurrentCall call, CancellationToken cancellationToken) {
+  public Task Run(WorkspaceLip engine, ConcurrentCall call, CancellationToken cancellationToken) {
     string[] requests = [.. call.Requests.Select(ConcurrentPackage.IdOf)];
     OperationOptions options = new();
     return call.Op switch {
@@ -193,7 +192,7 @@ internal sealed class ConcurrentWorkspace : IDisposable {
   }
 
   public async Task<string> Outcome(
-      SdkEngine engine, ConcurrentCall call, CancellationToken cancellationToken) {
+      WorkspaceLip engine, ConcurrentCall call, CancellationToken cancellationToken) {
     try {
       await Run(engine, call, cancellationToken);
       return "ok";

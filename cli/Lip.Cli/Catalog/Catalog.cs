@@ -7,16 +7,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Flurl.Http;
 using Lip.Cli.Internal;
-using Lip.Sdk;
-using Lip.Sdk.Host;
-using Lip.Sdk.Versions;
 using Semver;
 using GameVersions = Lip.Cli.Internal.CliGameVersions;
 
 namespace Lip.Cli.Modules.Catalog;
 
-/// Operations and constants of the module catalog (protocol/lip-sdk.3.scd, "catalog";
-/// protocol/lip-catalog.7.scd).
+/// Operations and constants of the module catalog (protocol/lip-catalog.7.scd).
 public static class Catalog {
   internal static readonly Uri DefaultBaseUrl = new("https://levimc.org/api/v5/mods/");
 
@@ -54,10 +50,9 @@ public static class Catalog {
 
   /// Opens a client of the catalogue for the environment of options, keeping cached files in the
   /// cache of host (protocol/lip-catalog.7.scd, "Files").
-  public static CatalogClient Open(CatalogOptions options, HostServices host) {
+  public static CatalogClient Open(CatalogOptions options, HostEnvironment environment) {
     ArgumentNullException.ThrowIfNull(options);
-    ArgumentNullException.ThrowIfNull(host);
-    ArgumentNullException.ThrowIfNull(host.Environment);
+    ArgumentNullException.ThrowIfNull(environment);
     if (options.Side is not ("server" or "client")) {
       throw new LipException(
           ErrorCodes.PkgInvalidArgument,
@@ -70,7 +65,7 @@ public static class Catalog {
     }
 
     int maxAge = options.MaxAge > 0 ? options.MaxAge : 600;
-    return new CatalogClient(baseUrl, options.Side, options.Platform, maxAge, host);
+    return new CatalogClient(baseUrl, options.Side, options.Platform, maxAge, environment);
   }
 
   /// Searches, filters and sorts packages as levimc.org does.
@@ -407,14 +402,14 @@ public static class Catalog {
 
     GameVersion? matched = nonPreviews.FirstOrDefault(
         g => GameVersions.GamesEqual(g.Build, chosen.Game))
-        ?? Versions.ParseGame(chosen.Game);
+        ?? LipClient.ParseGameVersion(chosen.Game);
     return matched is null ? null : new SetupTarget(matched, chosen.Loader);
   }
 
   internal static CatalogVersion ToInternal(DetailVersion version) {
     List<CatalogBuild> builds = [];
-    foreach ((string variantName, IReadOnlyList<Entry> entries) in version.Variants) {
-      foreach (Entry entry in entries) {
+    foreach ((string variantName, IReadOnlyList<CatalogEntry> entries) in version.Variants) {
+      foreach (CatalogEntry entry in entries) {
         Dictionary<string, string> expandedDeps = new(StringComparer.Ordinal);
         foreach ((string k, string r) in entry.Deps) {
           if (!CliDepKinds.IsFake(k)) {
@@ -604,7 +599,7 @@ public static class Catalog {
       string.Join('.', version.Split('.').Select(part => part.PadLeft(6, '0')));
 }
 
-/// Options for opening a CatalogClient (protocol/lip-sdk.3.scd, "catalog"). BaseUrl defaults to
+/// Options for opening a CatalogClient (protocol/lip-catalog.7.scd). BaseUrl defaults to
 /// https://levimc.org/api/v5/mods/; MaxAge is in seconds (600 by default).
 public sealed record CatalogOptions(
     string Side,
@@ -612,22 +607,22 @@ public sealed record CatalogOptions(
     Uri? BaseUrl = null,
     int MaxAge = 600);
 
-/// A client of the levimc.org catalogue (protocol/lip-sdk.3.scd, "catalog"; protocol/lip-catalog.7.scd).
+/// A client of the levimc.org catalogue (protocol/lip-catalog.7.scd).
 public sealed class CatalogClient {
   private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(20);
-  private readonly HostServices _host;
+  private readonly HostEnvironment _environment;
   private readonly CliCache _cache;
   private readonly Lock _gate = new();
   private (CatalogIndex Index, DateTimeOffset ReadAt)? _cachedIndex;
 
   internal CatalogClient(
-      Uri baseUrl, string side, string platform, int maxAge, HostServices host) {
+      Uri baseUrl, string side, string platform, int maxAge, HostEnvironment environment) {
     BaseUrl = baseUrl;
     Side = side;
     Platform = platform;
     MaxAge = maxAge;
-    _host = host;
-    _cache = new CliCache(CliFileSystem.For(host.Environment), host.Environment.CacheDir);
+    _environment = environment;
+    _cache = new CliCache(CliFileSystem.For(environment), environment.CacheDir);
   }
 
   public Uri BaseUrl { get; }
@@ -748,7 +743,7 @@ public sealed class CatalogClient {
     }
 
     try {
-      IFlurlRequest request = CliHttp.Request(url, _host.Environment)
+      IFlurlRequest request = CliHttp.Request(url, _environment)
           .WithTimeout(s_timeout)
           .AllowHttpStatus(304, 404);
       if (cached is not null && meta?.ETag is not null) {
@@ -982,15 +977,15 @@ public sealed class CatalogClient {
               && f.ValueKind == JsonValueKind.Number && f.TryGetInt32(out int n)
               ? n
               : null;
-          Dictionary<string, IReadOnlyList<Entry>> variants = new(StringComparer.Ordinal);
+          Dictionary<string, IReadOnlyList<CatalogEntry>> variants = new(StringComparer.Ordinal);
           if (version.TryGetProperty("variants", out JsonElement vObj)
               && vObj.ValueKind == JsonValueKind.Object) {
             foreach (JsonProperty vProp in vObj.EnumerateObject()) {
-              List<Entry> entries = [];
+              List<CatalogEntry> entries = [];
               if (vProp.Value.ValueKind == JsonValueKind.Array) {
                 foreach (JsonElement e in vProp.Value.EnumerateArray()) {
                   if (e.ValueKind == JsonValueKind.Object) {
-                    entries.Add(new Entry(
+                    entries.Add(new CatalogEntry(
                         JsonStr(e, "side") ?? "",
                         JsonStr(e, "platform") ?? "",
                         JsonStringMap(e, "deps")));
@@ -1166,7 +1161,7 @@ public sealed class CatalogClient {
   }
 }
 
-/// A loaded catalogue index (protocol/lip-sdk.3.scd, "catalog").
+/// A loaded catalogue index (protocol/lip-catalog.7.scd).
 public sealed record CatalogIndex(
     IReadOnlyList<Package> Packages,
     DateTimeOffset Fetched,
@@ -1253,12 +1248,12 @@ public sealed record DetailVersion(
     string Version,
     int? Format,
     string Released,
-    IReadOnlyDictionary<string, IReadOnlyList<Entry>> Variants,
+    IReadOnlyDictionary<string, IReadOnlyList<CatalogEntry>> Variants,
     Games? Games,
     IReadOnlyList<string> ClientBuilds);
 
 /// One entry of a variant in a mod file (protocol/lip-catalog.7.scd, "Members").
-public sealed record Entry(string Side, string Platform, IReadOnlyDictionary<string, string> Deps);
+public sealed record CatalogEntry(string Side, string Platform, IReadOnlyDictionary<string, string> Deps);
 
 /// Game versions per side derived by the catalogue (protocol/lip-catalog.7.scd, "Games").
 public sealed record Games(IReadOnlyList<string>? Server, IReadOnlyList<string>? Client);
@@ -1284,7 +1279,7 @@ public sealed record VariantVersion(
     IReadOnlyList<string>? Games,
     bool Modpack);
 
-/// Search, filter and sort criteria for Catalog.Search (protocol/lip-sdk.3.scd, "catalog").
+/// Search, filter and sort criteria for Catalog.Search (protocol/lip-catalog.7.scd).
 public sealed record Query(
     string Text,
     IReadOnlyList<string> Category,
@@ -1300,7 +1295,7 @@ public sealed record Query(
 /// Included and excluded values of a tag filter.
 public sealed record Facet(IReadOnlyList<string> Include, IReadOnlyList<string> Exclude);
 
-/// Available filter values across a list of packages (protocol/lip-sdk.3.scd, "catalog").
+/// Available filter values across a list of packages (protocol/lip-catalog.7.scd).
 public sealed record Facets(
     IReadOnlyList<string> Category,
     IReadOnlyList<string> GameVersions,

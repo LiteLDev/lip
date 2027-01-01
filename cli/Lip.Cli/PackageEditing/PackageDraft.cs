@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Lip.Cli.Internal;
-using Lip.Sdk;
 
 namespace Lip.Cli.PackageEditing;
 

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
 	"github.com/LiteLDev/lip/sdk/go/internal/report"
 )

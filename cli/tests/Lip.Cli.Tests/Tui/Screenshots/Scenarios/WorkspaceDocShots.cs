@@ -1,7 +1,7 @@
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspace;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 

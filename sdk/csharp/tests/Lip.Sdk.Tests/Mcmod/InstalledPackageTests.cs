@@ -1,4 +1,4 @@
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -12,7 +12,7 @@ public class InstalledPackageTests {
   private const string Url = "https://example.com/pkg.zip";
   private const string Commit = "0123456789abcdef0123456789abcdef01234567";
 
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   private readonly WorkspaceHarness _ws = new();
 
@@ -30,7 +30,7 @@ public class InstalledPackageTests {
     ["x.txt"] = version,
   };
 
-  private async Task<InstalledPackage> Listed() => Assert.Single(await _ws.List());
+  private async Task<McmodInstalledPackage> Listed() => Assert.Single(await _ws.List());
 
   [Fact]
   public async Task List_CarriesTheVariantTheSourceAndTheCommitOfTheStateFile() {
@@ -42,7 +42,7 @@ public class InstalledPackageTests {
     int listedTrees = _ws.Git.ListedTrees.Count;
 
     // Act
-    InstalledPackage package = await Listed();
+    McmodInstalledPackage package = await Listed();
 
     // Assert: read of the state file alone, without the network.
     Assert.Equal(
@@ -63,14 +63,14 @@ public class InstalledPackageTests {
     _ws.AddTag(Lib, "9.0.0", LibFiles("9.0.0", "tag"));
     string second = _ws.Git.AddBranch(Lib, "main", LibFiles("1.2.0", "head 2"));
     _ws.Restart();
-    InstalledPackage package = await Listed();
+    McmodInstalledPackage package = await Listed();
 
     // Act
     await _ws.Service.Update([package.UpdateArgument], _options);
 
     // Assert
     Assert.Equal($"{Lib}@branch:main", package.UpdateArgument);
-    InstalledPackage updated = await Listed();
+    McmodInstalledPackage updated = await Listed();
     Assert.Equal(
         ("1.2.0", $"{Lib}@branch:main", second),
         (updated.Version, updated.Source, updated.Commit));
@@ -86,7 +86,7 @@ public class InstalledPackageTests {
     await _ws.Service.Install([Url], _options);
     _ws.AddDownload(Url, WorkspaceHarness.Zip(PkgFiles("2.0.0")));
     _ws.Restart();
-    InstalledPackage package = await Listed();
+    McmodInstalledPackage package = await Listed();
 
     // Act & Assert
     await Assert.ThrowsAnyAsync<Exception>(
@@ -94,7 +94,7 @@ public class InstalledPackageTests {
     await _ws.Service.Update([package.UpdateArgument], _options);
 
     Assert.Equal(Url, package.UpdateArgument);
-    InstalledPackage updated = await Listed();
+    McmodInstalledPackage updated = await Listed();
     Assert.Equal((Pkg, "2.0.0", Url), (updated.Identity, updated.Version, updated.Source));
     Assert.Equal("2.0.0", _ws.Fs.File.ReadAllText(_ws.Path("x.txt")));
   }
@@ -106,7 +106,7 @@ public class InstalledPackageTests {
     await _ws.Service.Install([path], _options);
     _ws.AddZip("packages/pkg.zip", PkgFiles("2.0.0"));
     _ws.Restart();
-    InstalledPackage package = await Listed();
+    McmodInstalledPackage package = await Listed();
 
     // Act
     await _ws.Service.Update([package.UpdateArgument], _options);
@@ -130,7 +130,7 @@ public class InstalledPackageTests {
     _ws.AddTag(Lib, "1.5.0", LibFiles("1.5.0", "1.5"));
     _ws.AddTag(Lib, "2.0.0", LibFiles("2.0.0", "2"));
     _ws.Restart();
-    InstalledPackage package = await Listed();
+    McmodInstalledPackage package = await Listed();
 
     // Act: without operands nothing changes; then as the interface updates.
     OperationResult kept = await _ws.Service.Update([], _options with { DryRun = true });
@@ -146,7 +146,7 @@ public class InstalledPackageTests {
     Assert.Equal(($"{Lib}@1.0.0", Lib), (package.Source, package.UpdateArgument));
     Assert.Equal(OperationResult.Unchanged, kept);
     Assert.Equal((OperationResult.Changed, OperationResult.Changed), (plan, result));
-    InstalledPackage updated = await Listed();
+    McmodInstalledPackage updated = await Listed();
     Assert.Equal(("2.0.0", Lib, true), (updated.Version, updated.Source, updated.Explicit));
     Assert.Equal("2", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
   }
@@ -163,7 +163,7 @@ public class InstalledPackageTests {
     _ws.AddTag(Lib, "1.0.0", LibFiles("1.0.0", "1"));
     await _ws.Service.Install([$"{Lib}@1.0.0"], _options);
     _ws.Restart();
-    InstalledPackage package = await Listed();
+    McmodInstalledPackage package = await Listed();
     string state = _ws.Fs.File.ReadAllText(_ws.LockPath);
 
     // Act
@@ -245,7 +245,7 @@ public class InstalledPackageTests {
     await _ws.Service.UpdateMods(_options);
 
     // Assert
-    Dictionary<string, InstalledPackage> packages =
+    Dictionary<string, McmodInstalledPackage> packages =
         (await _ws.List()).ToDictionary(p => p.Identity);
     Assert.Equal("1.0.0", packages[Pkg].Version);
     Assert.Equal("1.0.0", _ws.Fs.File.ReadAllText(_ws.Path("x.txt")));
@@ -301,7 +301,7 @@ public class InstalledPackageTests {
   public void Arguments_AreMadeOfTheRecordedSource(
       string source, string? commit, string update, string? repository, string? note) {
     // Arrange
-    InstalledPackage package = new("example.com/lib#cuda", "1.2.0", true) {
+    McmodInstalledPackage package = new("example.com/lib#cuda", "1.2.0", true) {
       Variant = "cuda",
       Source = source,
       Commit = commit,
@@ -317,7 +317,7 @@ public class InstalledPackageTests {
   public void LocalPath_IsNamedByItsPath_WithTheVariant() {
     // Arrange
     string path = OperatingSystem.IsWindows() ? @"C:\my packages\a#b.zip" : "/my packages/a#b.zip";
-    InstalledPackage package = new("example.com/pkg#cuda", "1.0.0", true) {
+    McmodInstalledPackage package = new("example.com/pkg#cuda", "1.0.0", true) {
       Variant = "cuda",
       Source = Ref.FromFile(path, "cuda").ToString(),
     };
@@ -331,7 +331,7 @@ public class InstalledPackageTests {
   [Fact]
   public void Listed_PutsTheModsOfTheUserFirst_ThenDependencies_ThenTheGameAndTheLoader() {
     // Arrange: in an installation order, and in another, as after an update of a mod.
-    InstalledPackage[] packages = [
+    McmodInstalledPackage[] packages = [
       new("example.com/other-dependency", "1.0.0", false),
       new("github.com/liteldev/levilamina", "1.0.0", true),
       new("example.com/Second", "1.0.0", true),
@@ -340,10 +340,10 @@ public class InstalledPackageTests {
       new("example.com/first", "1.0.0", true),
       new("example.com/third", "1.0.0", true),
     ];
-    InstalledPackage[] reordered = [.. packages.Reverse()];
+    McmodInstalledPackage[] reordered = [.. packages.Reverse()];
 
     // Act
-    IReadOnlyList<InstalledPackage> listed = InstalledPackage.Listed(packages);
+    IReadOnlyList<McmodInstalledPackage> listed = McmodInstalledPackage.Listed(packages);
 
     // Assert: each group by identity, ignoring case, whatever the order of the state file.
     Assert.Equal(
@@ -353,7 +353,7 @@ public class InstalledPackageTests {
           "github.com/LiteLDev/bds#linux", "github.com/liteldev/levilamina",
         ],
         listed.Select(p => p.Identity));
-    Assert.Equal(listed, InstalledPackage.Listed(reordered));
+    Assert.Equal(listed, McmodInstalledPackage.Listed(reordered));
     Assert.Equal(
         [(true, false), (false, true)], listed.TakeLast(2).Select(p => (p.IsGame, p.IsLoader)));
   }
@@ -363,7 +363,7 @@ public class InstalledPackageTests {
     // library, through a source with a ref, and a helper, which needs another one.
     static Ref Source(string text) =>
         Ref.TryParse(text, allowFile: true, out Ref? source, out _) ? source! : throw new();
-    InstalledPackage[] packages = [
+    McmodInstalledPackage[] packages = [
       new("github.com/LiteLDev/bds", "1.21.0", true),
       new("github.com/LiteLDev/LeviLamina", "1.0.0", true) {
         Needs = [
@@ -385,7 +385,7 @@ public class InstalledPackageTests {
     ];
 
     // Act
-    IReadOnlyList<InstalledPackage> mods = InstalledPackage.Mods(packages);
+    IReadOnlyList<McmodInstalledPackage> mods = McmodInstalledPackage.Mods(packages);
 
     // Assert: in the order given.
     Assert.Equal(

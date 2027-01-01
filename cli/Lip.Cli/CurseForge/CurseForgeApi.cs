@@ -6,8 +6,6 @@ using System.Text.RegularExpressions;
 using Flurl.Http;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Internal;
-using Lip.Sdk;
-using Lip.Sdk.Host;
 using Semver;
 
 namespace Lip.Cli.Modules.CurseForge;
@@ -46,7 +44,7 @@ internal sealed partial class CurseForgeApi {
   public static async Task<CurseForgeApi> LoadShared(
       string location,
       string apiKey,
-      IEnvironment environment,
+      HostEnvironment environment,
       TimeSpan timeout,
       Func<string, Exception, LipException> failure,
       CancellationToken ct) {
@@ -67,7 +65,7 @@ internal sealed partial class CurseForgeApi {
   }
 
   private static async Task<string> Get(
-      string url, string apiKey, IEnvironment environment, TimeSpan timeout, CancellationToken ct) {
+      string url, string apiKey, HostEnvironment environment, TimeSpan timeout, CancellationToken ct) {
     RunTrace.Write("download", $"Reading {url}");
     try {
       return await CliHttp.Request(url, environment)

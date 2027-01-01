@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 )
 
 func TestEscapeKey(t *testing.T) {
@@ -34,7 +36,7 @@ func TestEscapeKey(t *testing.T) {
 // names of the entries that installations of the reference package manager
 // created on this machine.
 func TestEscapeKeyMatchesReferenceCache(t *testing.T) {
-	root := DefaultHTTPCache(nil, nil).Root
+	root := DefaultHTTPCache(host.Environment{}, nil).Root
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		t.Skipf("no the package cache at %s: %v", root, err)
@@ -57,7 +59,7 @@ func TestEscapeKeyMatchesReferenceCache(t *testing.T) {
 		checked[prefix]++
 	}
 	t.Logf("verified %d cache entry names in %s by key prefix: %v", len(entries), root, checked)
-	if p := DefaultHTTPCache(nil, nil).Path("git-blob:abc"); filepath.Base(p) != "git-blob%3Aabc" {
+	if p := DefaultHTTPCache(host.Environment{}, nil).Path("git-blob:abc"); filepath.Base(p) != "git-blob%3Aabc" {
 		t.Errorf("Path = %q", p)
 	}
 }

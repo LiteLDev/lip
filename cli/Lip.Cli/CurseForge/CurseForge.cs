@@ -4,8 +4,6 @@ using System.Text.RegularExpressions;
 using Flurl.Http;
 using Lip.Cli.Internal;
 using Lip.Cli.Modules.Catalog;
-using Lip.Sdk;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Modules.CurseForge;
 
@@ -16,10 +14,9 @@ public static partial class CurseForge {
     "resources", "pack",
   ];
 
-  public static CurseForgeClient Open(string apiKey, HostServices host) {
-    ArgumentNullException.ThrowIfNull(host);
-    ArgumentNullException.ThrowIfNull(host.Environment);
-    return new CurseForgeClient(apiKey ?? "", host);
+  public static CurseForgeClient Open(string apiKey, HostEnvironment environment) {
+    ArgumentNullException.ThrowIfNull(environment);
+    return new CurseForgeClient(apiKey ?? "", environment);
   }
 
   public static string FileVersion(long fileId, int releaseType) => releaseType switch {
@@ -99,13 +96,13 @@ public sealed partial class CurseForgeClient {
   private static readonly string[] s_types = [".mcaddon", ".mcpack", ".mcworld"];
   private static readonly string[] s_classSlugs = ["addons", "maps", "worlds", "texture-packs", "scripts"];
 
-  private readonly HostServices _host;
+  private readonly HostEnvironment _environment;
   private readonly Lock _gate = new();
   private IReadOnlySet<int>? _classes;
 
-  internal CurseForgeClient(string apiKey, HostServices host) {
+  internal CurseForgeClient(string apiKey, HostEnvironment environment) {
     ApiKey = apiKey;
-    _host = host;
+    _environment = environment;
   }
 
   public string ApiKey { get; }
@@ -121,7 +118,7 @@ public sealed partial class CurseForgeClient {
     RequireKey();
     string location = $"{CurseForgeApi.Host}/{project}";
     CurseForgeApi loaded = await CurseForgeApi.LoadShared(
-        location, ApiKey, _host.Environment, s_timeout, ReadFailure, cancellationToken);
+        location, ApiKey, _environment, s_timeout, ReadFailure, cancellationToken);
     return [.. loaded.Versions.Select(v => v.ToString())];
   }
 
@@ -318,7 +315,7 @@ public sealed partial class CurseForgeClient {
     RequireKey();
 
     try {
-      return await CliHttp.Request(url, _host.Environment)
+      return await CliHttp.Request(url, _environment)
           .WithHeader("x-api-key", ApiKey)
           .WithTimeout(s_timeout)
           .GetStringAsync(cancellationToken: cancellationToken);

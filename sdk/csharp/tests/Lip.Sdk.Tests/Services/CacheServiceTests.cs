@@ -1,7 +1,7 @@
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Services;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Services;
 using Moq;
 
 namespace Lip.Sdk.Tests.Services;

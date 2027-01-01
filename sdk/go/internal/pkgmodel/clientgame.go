@@ -1,7 +1,7 @@
 package pkgmodel
 
 import (
-	"github.com/LiteLDev/lip/sdk/go/versions"
+	"github.com/LiteLDev/lip/sdk/go/internal/versions"
 	"strings"
 )
 

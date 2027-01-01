@@ -1,19 +1,13 @@
 // The declarations of the lip SDK for Go. What they do is defined by
 // protocol/lip-sdk.3.scd.
 
-// Package host defines the host interfaces, Progress, HookConfirmation,
-// ArchiveReader, AssetHandler, SourceProvider and Unattended confirmer passed
-// explicitly to SDK operations.
-package host // import "github.com/LiteLDev/lip/sdk/go/host"
+package lip
 
 import (
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
-
-	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
 // ProgressStage identifies the phase measured by a Progress record.
@@ -128,7 +122,7 @@ type FileWrite struct {
 	Content []byte `json:"-"`
 }
 
-// UnownedScanRequest is passed to AssetHandler.ScanUnowned during Engine.Adopt.
+// UnownedScanRequest is passed to AssetHandler.ScanUnowned during Lip.Adopt.
 type UnownedScanRequest struct {
 	Workspace string              `json:"workspace"`
 	Side      string              `json:"side"`
@@ -152,7 +146,7 @@ type AdoptedContent struct {
 }
 
 // AssetHandler handles non-built-in asset types (any asset type other than
-// "self" and "zip") and discovers unowned content during Engine.Adopt.
+// "self" and "zip") and discovers unowned content during Lip.Adopt.
 type AssetHandler interface {
 	Handles(assetType string) bool
 	PlanInstall(ctx context.Context, req AssetPlanRequest) (*AssetPlanResult, error)
@@ -163,11 +157,11 @@ type AssetHandler interface {
 // SourceQuery identifies a remote source location and workspace environment for
 // SourceProvider.
 type SourceQuery struct {
-	Location    string                `json:"location"`
-	Variant     string                `json:"variant"`
-	Side        string                `json:"side"`
-	Platform    string                `json:"platform"`
-	GameVersion *versions.GameVersion `json:"gameVersion,omitempty"`
+	Location    string       `json:"location"`
+	Variant     string       `json:"variant"`
+	Side        string       `json:"side"`
+	Platform    string       `json:"platform"`
+	GameVersion *GameVersion `json:"gameVersion,omitempty"`
 }
 
 // ProvidedVersion is one candidate version returned by
@@ -198,8 +192,8 @@ type SourceProvider interface {
 // GameProvider provides and installs the game of a workspace. The SDK never
 // uninstalls the game.
 type GameProvider interface {
-	Installed(ctx context.Context, workspace string) (*versions.GameVersion, error)
-	Install(ctx context.Context, workspace string, version versions.GameVersion, build string, progress Reporter) error
+	Installed(ctx context.Context, workspace string) (*GameVersion, error)
+	Install(ctx context.Context, workspace string, version GameVersion, build string, progress Reporter) error
 }
 
 // CommandRunner runs hook commands in a workspace for the SDK.
@@ -220,50 +214,49 @@ type Reporter interface {
 // Confirmer asks the user before running hooks or installing/changing the game.
 type Confirmer interface {
 	ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error)
-	ConfirmGame(ctx context.Context, current *versions.GameVersion, wanted versions.GameVersion) (bool, error)
+	ConfirmGame(ctx context.Context, current *GameVersion, wanted GameVersion) (bool, error)
 }
 
 // Unattended is the ready-made Confirmer for hosts that can ask nobody and
 // assume yes: ConfirmHooks answers true and ConfirmGame answers false.
 var Unattended Confirmer
 
-// ConfigProvider stores the configuration for the SDK: of the user when
-// workspace is nil, otherwise of the workspace at that absolute path.
-// Implementations must be safe for concurrent use.
-type ConfigProvider interface {
-	// Get returns the stored value of key, nil when it has none.
-	Get(ctx context.Context, workspace *string, key string) (*string, error)
-	// List returns the stored values by key.
-	List(ctx context.Context, workspace *string) (map[string]string, error)
-	Set(ctx context.Context, workspace *string, key, value string) error
-	// Delete removes the value of key, and succeeds when it has none.
-	Delete(ctx context.Context, workspace *string, key string) error
+// Environment tells the SDK about the host system. Transport sends every HTTP
+// request of the SDK and chooses its proxy.
+type Environment struct {
+	AppName   string            `json:"appName"`
+	UserAgent string            `json:"userAgent"`
+	CacheDir  string            `json:"cacheDir"`
+	Transport http.RoundTripper `json:"-"`
 }
 
-// Environment tells the SDK about the host system. The SDK reads no system
-// directory, environment variable, setting or proxy directly.
-type Environment interface {
-	AppName() string
-	UserAgent() string
-	Platform() string
-	CacheDir() string
-	DataDir() string
-	StateDir() string
-	TimeZone() string
-	Locales() []string
-	ProxyFor(u *url.URL) (*url.URL, error)
-	GetEnv(name string) (string, bool)
-	Transport() http.RoundTripper
+// Profile is the environment of the workspaces of the host: Side is "server" or
+// "client", ProtectedDirs names workspace-relative root directories that are
+// never deleted, and Concurrent lets operations on one workspace overlap.
+type Profile struct {
+	Side               string   `json:"side"`
+	Platform           string   `json:"platform"`
+	LegacyRoleVariants bool     `json:"legacyRoleVariants"`
+	ProtectedDirs      []string `json:"protectedDirs,omitempty"`
+	Concurrent         bool     `json:"concurrent"`
 }
 
-// Host bundles the host interfaces passed explicitly to SDK operations.
+// Config holds the settings of the user that the SDK follows: GithubProxy is a
+// github_proxy value, "" being direct; with IgnoreScripts no hook command runs.
+type Config struct {
+	GithubProxy   string `json:"githubProxy"`
+	IgnoreScripts bool   `json:"ignoreScripts"`
+}
+
+// Host is what a host gives to a Lip; every interface may be nil.
 type Host struct {
+	Environment    Environment
+	Profile        Profile
+	Config         Config
 	GameProvider   GameProvider
 	CommandRunner  CommandRunner
 	Reporter       Reporter
 	Confirmer      Confirmer
 	AssetHandler   AssetHandler
 	SourceProvider SourceProvider
-	ConfigProvider ConfigProvider
-	Environment    Environment
 }

@@ -1,6 +1,5 @@
 using System.IO.Abstractions;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk;
 
 namespace Lip.Cli.Host;
 

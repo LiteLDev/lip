@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Lip.Sdk.Ids;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Ids;
+using Lip.Sdk.Internal.Mcmod;
 
-using DependencyKey = Lip.Sdk.Ids.InternalDependencyKey;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
@@ -129,7 +128,7 @@ public sealed class DependencyKindTests : IDisposable {
         _net.Urls, url => url.StartsWith(RecordingNetwork.Mods, StringComparison.Ordinal));
   }
 
-  /// How the SDK classifies keys (protocol/lip-sdk.3.scd, "ids"): an unknown @ key is of the kind
+  /// How the SDK classifies keys (protocol/lip-sdk.3.scd, "Lip"): an unknown @ key is of the kind
   /// ignored; the game, by either name, is virtual, its canonical form
   /// github.com/LiteLDev/minecraft[#build].
   [Theory]
@@ -147,7 +146,7 @@ public sealed class DependencyKindTests : IDisposable {
   internal void Classify_Key_HasItsKindAndCanonicalForm(
       string key, DependencyKind kind, string? canonical) {
     // Act
-    DependencyKey classified = DependencyKinds.Classify(key);
+    InternalDependencyKey classified = DependencyKinds.Classify(key);
 
     // Assert
     Assert.Equal(kind, classified.Kind);

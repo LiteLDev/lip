@@ -6,27 +6,16 @@ using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tests.Tui;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Tests.Infrastructure;
 
-/// An IEnvironment whose directories are below root.
-internal sealed class RootedEnvironment(string root, HttpMessageHandler? transport = null)
-    : IEnvironment {
+/// An environment whose directories are below root.
+internal static class RootedEnvironment {
   private static readonly HttpMessageHandler s_offline = new FakeHttpHandler(
       (request, _) => throw new HttpRequestException($"No network for {request.RequestUri}."));
 
-  public string AppName => "lip";
-  public string UserAgent => "lip-test";
-  public string Platform => GameSetup.ServerPlatform;
-  public string CacheDir => Path.Join(root, "cache");
-  public string DataDir => Path.Join(root, "data");
-  public string StateDir => Path.Join(root, "state");
-  public string TimeZone => "UTC";
-  public IReadOnlyList<string> Locales => ["en-US"];
-  public Uri? ProxyFor(Uri destination) => null;
-  public string? GetEnv(string name) => null;
-  public HttpMessageHandler Transport => transport ?? s_offline;
+  public static HostEnvironment At(string root, HttpMessageHandler? transport = null) =>
+      new("lip", "lip-test", Path.Join(root, "cache"), transport ?? s_offline);
 }
 
 /// Serves one body for every URL, whole or by ranges.
@@ -63,7 +52,7 @@ internal sealed class BodyServer : HttpMessageHandler {
       return Task.CompletedTask;
     };
     return new FileDownloader(
-        new SilentUserInteraction(), environment: new RootedEnvironment(root, server));
+        new SilentUserInteraction(), environment: RootedEnvironment.At(root, server));
   }
 
   protected override async Task<HttpResponseMessage> SendAsync(

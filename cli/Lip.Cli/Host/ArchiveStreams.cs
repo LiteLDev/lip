@@ -2,8 +2,6 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Internal;
-using Lip.Sdk;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Host;
 

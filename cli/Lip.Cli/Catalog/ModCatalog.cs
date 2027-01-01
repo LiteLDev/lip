@@ -235,7 +235,7 @@ internal sealed record InternalCatalogIndex(IReadOnlyList<CatalogMod> Mods) {
 
 internal class CatalogUnavailableException(
     string message, Exception? inner = null, string code = CliErrorCodes.PkgIndexUnavailable)
-    : Lip.Sdk.LipException(code, message, inner);
+    : LipException(code, message, inner);
 
 internal static class ModCatalogClient {
   public const string BaseUrl = "https://levimc.org/api/v5/mods/";
@@ -365,7 +365,7 @@ internal static class CatalogCompatibility {
 
     return !Semver.SemVersionRange.TryParse(range, out _)
         || !Semver.SemVersion.TryParse(installed, Semver.SemVersionStyles.Any, out _)
-        || Versions.Satisfies(installed, range);
+        || LipClient.Satisfies(installed, range);
   }
 
   private static bool ContainsGame(string range, string? installed) {

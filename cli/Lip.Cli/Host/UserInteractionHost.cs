@@ -1,6 +1,4 @@
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Host;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Host;
 
@@ -9,7 +7,7 @@ public sealed class UserInteractionReporter(IUserInteraction userInteraction) : 
   private int _muted;
 
   /// Temporarily suppresses all user-visible messages and progress updates (used for silent
-  /// preflight planning such as ConfirmLeftOutAsync while keeping the same Engine cache).
+  /// preflight planning such as ConfirmLeftOutAsync while keeping the same LipClient).
   public IDisposable Mute() {
     Interlocked.Increment(ref _muted);
     return new MuteScope(this);

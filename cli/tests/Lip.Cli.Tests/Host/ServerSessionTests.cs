@@ -1,7 +1,7 @@
 using System.Text;
 using System.Threading.Channels;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 
 namespace Lip.Cli.Tests.Host;
 

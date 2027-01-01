@@ -1,6 +1,5 @@
 using Flurl;
 using Lip.Cli.Host;
-using Lip.Sdk.Sources;
 using Semver;
 
 namespace Lip.Cli.Infrastructure;
@@ -9,7 +8,8 @@ namespace Lip.Cli.Infrastructure;
 public static class LipClientSelfUpdate {
   extension(LipWorkspace workspace) {
     public async Task<SelfUpdateResult> SelfUpdate(SemVersion running, bool checkOnly) {
-      string githubProxy = await workspace.EffectiveGithubProxyAsync();
+      LipHost host = await workspace.ConfiguredHostAsync();
+      string githubProxy = host.Config!.GithubProxy;
 #if DEBUG
       string? repository =
           Invocation.Current.GetEnvironmentVariable("LIP_SELF_UPDATE_REPOSITORY");
@@ -20,11 +20,11 @@ public static class LipClientSelfUpdate {
           ? SelfUpdater.DefaultRepository
           : Url.Parse(repository);
       Uri gitUri = new(repoUrl.ToString().TrimEnd('/') + ".git");
-      GitRemote remote = new(gitUri, workspace.Host, githubProxy);
+      LipClient lip = new(host);
       SelfUpdater updater = new(
           workspace.FileSystem,
           new FileDownloader(workspace.UserInteraction, githubProxy, workspace.Host.Environment),
-          (prefixes, ct) => remote.ListRefsAsync(prefixes, ct),
+          (prefixes, ct) => lip.ListRefsAsync(gitUri, prefixes, ct),
           new ShellInstallerStarter(),
           SelfUpdateHost.Current,
           repoUrl);

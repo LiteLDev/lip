@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
 )
 
@@ -25,38 +25,16 @@ func CheckRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// Transport sends HTTP requests with default transport and User-Agent when no
-// explicit host.Environment is supplied.
-var Transport http.RoundTripper = hostenv.RoundTripper(nil)
+// ForEnv returns an *http.Client using env's Transport and UserAgent.
+func ForEnv(env host.Environment) *http.Client { return hostenv.HTTPClient(env) }
 
-// Default is used when a caller does not supply a client: Transport with
-// CheckRedirect.
-var Default = &http.Client{Transport: Transport, CheckRedirect: CheckRedirect}
-
-// ForEnv returns an *http.Client using env's Transport, ProxyFor/GetEnv and UserAgent.
-func ForEnv(env host.Environment) *http.Client {
-	if env == nil {
-		return Default
-	}
-	return hostenv.HTTPClient(env)
-}
-
-// WithRedirects returns c, or a copy of it using CheckRedirect when c has
-// no redirect policy of its own and Transport when it has no transport of
-// its own. A nil c yields Default.
+// WithRedirects returns c, or a copy of it using CheckRedirect when c has no
+// redirect policy of its own.
 func WithRedirects(c *http.Client) *http.Client {
-	if c == nil {
-		return Default
-	}
-	if c.CheckRedirect != nil && c.Transport != nil {
+	if c.CheckRedirect != nil {
 		return c
 	}
 	cp := *c
-	if cp.CheckRedirect == nil {
-		cp.CheckRedirect = CheckRedirect
-	}
-	if cp.Transport == nil {
-		cp.Transport = Transport
-	}
+	cp.CheckRedirect = CheckRedirect
 	return &cp
 }

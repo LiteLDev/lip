@@ -5,7 +5,7 @@ using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Tools;
-using Lip.Sdk.Json;
+using Lip.Sdk.Internal.Json;
 
 namespace Lip.Cli.Tests.Tui;
 

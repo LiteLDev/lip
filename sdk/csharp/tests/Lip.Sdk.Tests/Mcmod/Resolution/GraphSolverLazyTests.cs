@@ -1,5 +1,5 @@
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Resolution;
 
 namespace Lip.Sdk.Tests.Mcmod.Resolution;
 

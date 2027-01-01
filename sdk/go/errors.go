@@ -1,137 +1,18 @@
 package lip
 
-import (
-	"context"
-	"errors"
-	"strings"
-)
+import "github.com/LiteLDev/lip/sdk/go/internal/liperr"
 
-// Error is a structured failure of an SDK operation (protocol/lip-sdk.3.scd,
-// "Errors"): Code is one of the Code* constants below, Message is a detail for
-// people (match Code, never Message), and Err is the underlying cause if any.
-type Error struct {
-	Code    string
-	Message string
-	Err     error
-}
-
-// Error returns the human-readable failure message.
-func (e *Error) Error() string {
-	if e == nil {
-		return ""
-	}
-	if e.Message != "" {
-		return e.Message
-	}
-	if e.Err != nil {
-		return e.Err.Error()
-	}
-	return e.Code
-}
-
-// Unwrap returns the underlying cause error, if any.
-func (e *Error) Unwrap() error {
-	if e == nil {
-		return nil
-	}
-	return e.Err
-}
+// Error is a structured failure of an SDK operation: Code is one of the Code*
+// constants below, Message is a detail for people (match Code, never Message),
+// and Err is the underlying cause if any.
+type Error = liperr.Error
 
 // CodeOf returns the stable error code (one of Code*) of err, or "" for nil.
 // Context cancellation returns CodeTaskCancelled; an error without an explicit
 // code returns CodeOperationFailed.
-func CodeOf(err error) string {
-	if err == nil {
-		return ""
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return CodeTaskCancelled
-	}
-	weak := ""
-	for _, c := range errorChain(err) {
-		code := codeOfOne(c)
-		switch {
-		case code == "":
-		case code != CodeDownloadFailed:
-			return code
-		case weak == "":
-			weak = code
-		}
-	}
-	if weak != "" {
-		return weak
-	}
-	return CodeOperationFailed
-}
+func CodeOf(err error) string { return liperr.CodeOf(err) }
 
-func errorChain(err error) []error {
-	var out []error
-	for cur := err; cur != nil; cur = errors.Unwrap(cur) {
-		out = append(out, cur)
-		if multi, ok := cur.(interface{ Unwrap() []error }); ok {
-			for _, inner := range multi.Unwrap() {
-				out = append(out, errorChain(inner)...)
-			}
-			break
-		}
-	}
-	return out
-}
-
-func codeOfOne(err error) string {
-	if e, ok := err.(*Error); ok {
-		if e.Code != "" {
-			return e.Code
-		}
-		return ""
-	}
-	if coded, ok := err.(interface{ ErrorCode() string }); ok {
-		if code := coded.ErrorCode(); code != "" {
-			return code
-		}
-	}
-	word, _, _ := strings.Cut(err.Error(), ": ")
-	if knownCodes[word] {
-		return word
-	}
-	return ""
-}
-
-var knownCodes = map[string]bool{
-	CodeTaskCancelled:          true,
-	CodeNotFound:               true,
-	CodeVersionNotFound:        true,
-	CodeFetchLLDB:              true,
-	CodeGameVersionUnsupported: true,
-	CodeLLNoCompatibleVersion:  true,
-	CodeLLVersionUnsupported:   true,
-	CodeLocalNotFound:          true,
-	CodeLocalNotAPackage:       true,
-	CodeNotAModpack:            true,
-	CodeInvalidGithubProxy:     true,
-	CodeWorkspaceLocked:        true,
-	CodeInterrupted:            true,
-	CodeInvalidArgument:        true,
-	CodeInvalidPackage:         true,
-	CodeInvalidState:           true,
-	CodeTOMLParse:              true,
-	CodeJSONParse:              true,
-	CodeAlreadyInstalled:       true,
-	CodeNotInstalled:           true,
-	CodeUnresolved:             true,
-	CodeClientVariantInTOML:    true,
-	CodeClientVariantInTooth:   true,
-	CodeClientBuildInRole:      true,
-	CodeRoleBuildClash:         true,
-	CodeDownloadFailed:         true,
-	CodeFileConflict:           true,
-	CodeHookFailed:             true,
-	CodeUnsupportedAsset:       true,
-	CodeOperationFailed:        true,
-}
-
-// The 30 stable error codes of the SDK (protocol/lip-sdk.3.scd, "Errors";
-// tests/sdk/conformance/sdk/errors.json).
+// The 30 stable error codes of the SDK.
 const (
 	CodeTaskCancelled          = "ERR_PKG_TASK_CANCELLED"
 	CodeNotFound               = "ERR_PKG_NOT_FOUND"

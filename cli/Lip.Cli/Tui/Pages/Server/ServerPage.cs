@@ -3,9 +3,6 @@ using Lip.Cli.Host;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Config;
-using Lip.Sdk.Engine;
-using SdkConfig = Lip.Sdk.Config.Config;
 
 namespace Lip.Cli.Tui.Pages.Server;
 
@@ -340,7 +337,7 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
   private void Load() {
     LipWorkspace client = Context.Client;
     Context.Background(
-        async () => await client.OpenEngine().GameAsync() is not null,
+        async () => await client.Lip.GameAsync(client.WorkspaceRoot) is not null,
         hasGame => _hasGame = hasGame,
         _ => _hasGame = true);
     int version = _restartVersion;
@@ -348,7 +345,7 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
     Context.Background(
         async () => {
           await Settled(saved);
-          return await client.ConfigStore.GetAsync(Scope.Workspace, SdkConfig.Restart);
+          return await client.ConfigStore.GetAsync(Scope.Workspace, ConfigKeys.Restart);
         },
         value => {
           if (version == _restartVersion) {
@@ -394,7 +391,7 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
     string value = restart ? "never" : "on-failure";
     Task save = _restartSaved = Task.Run(async () => {
       await Settled(before);
-      await client.ConfigStore.SetAsync(Scope.Workspace, SdkConfig.Restart, value);
+      await client.ConfigStore.SetAsync(Scope.Workspace, ConfigKeys.Restart, value);
     });
     Context.Background(
         async () => {

@@ -1,9 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Lip.Cli.Internal;
-using Lip.Sdk;
-using Lip.Sdk.Ids;
-using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Cli.PackageEditing;
@@ -52,7 +49,7 @@ internal static partial class PackageDraftChecks {
       return null;
     }
 
-    return Ids.IsValidId(id) ? null : new DraftProblem(DraftProblemKind.NotModulePath);
+    return LipClient.IsValidId(id) ? null : new DraftProblem(DraftProblemKind.NotModulePath);
   }
 
   public static DraftProblem? Version(string version) {
@@ -79,7 +76,7 @@ internal static partial class PackageDraftChecks {
           : new DraftProblem(DraftProblemKind.NotHttps);
 
   public static DraftProblem? VariantName(string name, IEnumerable<string> all) {
-    if (name.Length > 0 && !Ids.IsValidVariant(name)) {
+    if (name.Length > 0 && !LipClient.IsValidVariant(name)) {
       return new DraftProblem(DraftProblemKind.NotVariant);
     }
 
@@ -122,7 +119,7 @@ internal static partial class PackageDraftChecks {
 
     DependencyKey classified;
     try {
-      classified = Ids.ClassifyDependency(
+      classified = LipClient.ClassifyDependency(
           dependency.Package,
           dependency.Package is CliDepKinds.Modpack or CliDepKinds.Library ? "*" : "*");
     }
@@ -347,7 +344,7 @@ internal static partial class PackageDraftChecks {
     try {
       byte[] bytes = TomlJson.SerializeToUtf8Bytes(
           System.Text.Json.JsonDocument.Parse(written.ToJsonString()).RootElement);
-      _ = PackageFile.Parse(bytes);
+      _ = LipClient.ParsePackageFile(bytes);
       return null;
     }
     catch (LipException ex) {

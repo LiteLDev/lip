@@ -1,5 +1,4 @@
 using Lip.Cli.Internal;
-using Lip.Sdk.Ids;
 
 namespace Lip.Cli.Modules.Catalog;
 
@@ -45,7 +44,7 @@ internal static class LegacyVariants {
   /// "&lt;id&gt;#&lt;y&gt;". The identity itself is never rewritten, and the result is never a
   /// key to look a package up by.
   public static string DisplayIdentity(string identity) {
-    string shown = Ids.DisplayId(identity);
+    string shown = LipClient.DisplayId(identity);
     int hash = shown.IndexOf('#');
     if (hash < 0 || Base(shown[(hash + 1)..]) is not { } folded) {
       return shown;

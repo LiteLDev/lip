@@ -1,15 +1,16 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
+using Lip.Sdk.Internal.Engine;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Versions;
 using Lip.Sdk.Tests.Mcmod;
-using Lip.Sdk.Versions;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// A workspace of the server on a MockFileSystem, used through Engine with a host of its own
-/// (HostServices): a game provider and a confirmer that record what they are asked (GameHost),
+/// A workspace of the server on a MockFileSystem, used through a LipClient with a host of its own
+/// (Host): a game provider and a confirmer that record what they are asked (GameHost),
 /// and a command runner that runs nothing. The messages to the user are recorded.
 internal sealed class AcceptanceWorkspace {
   public AcceptanceWorkspace() {
@@ -18,14 +19,17 @@ internal sealed class AcceptanceWorkspace {
     Fs.AddDirectory(Root);
     Games = new GameHost(Fs, Root);
     RecordingReporter reporter = new(Messages);
-    HostServices host = new(
-        TestEnvironment.Instance,
+    Host = new Host(
+        TestEnvironment.Instance with { }, HostProfile.Server,
         GameProvider: Games,
         CommandRunner: new NoCommands(),
         Reporter: reporter,
         Confirmer: Games);
-    Engine = new Lip.Sdk.Engine.Engine(Fs, Root, EngineOptions.Server, host);
+    SdkTestHooks.Bind(Host.Environment, Fs);
+    Engine = new WorkspaceLip(new LipClient(Host), Root);
   }
+
+  public Host Host { get; }
 
   /// The game provider and the confirmer of the host.
   public GameHost Games { get; }
@@ -37,7 +41,7 @@ internal sealed class AcceptanceWorkspace {
   /// What the SDK told the user, in order.
   public List<string> Messages { get; } = [];
 
-  public Lip.Sdk.Engine.Engine Engine { get; }
+  public WorkspaceLip Engine { get; }
 
   public TestAcceptanceClient Client => new(this);
 
@@ -139,7 +143,7 @@ internal sealed class NoCommands : ICommandRunner {
       throw new InvalidOperationException($"The test runs no command: {command}");
 }
 
-/// The game provider and the confirmer of a host (Host.IGameProvider, Host.IConfirmer) that
+/// The game provider and the confirmer of a host (IGameProvider, IConfirmer) that
 /// record what the SDK asks them.
 internal sealed class GameHost(System.IO.Abstractions.IFileSystem fs, string root)
     : IGameProvider, IConfirmer {
@@ -152,7 +156,7 @@ internal sealed class GameHost(System.IO.Abstractions.IFileSystem fs, string roo
   public List<(string Install, bool InTransaction)> Installs { get; } = [];
 
   public static GameVersion Describe(string build, string buildHint) {
-    GameVersionNames names = Lip.Sdk.Versions.GameVersions.ParseGame(build)
+    GameVersionNames names = GameVersions.ParseGame(build)
         ?? throw new ArgumentException($"{build} is no build of the game.", nameof(build));
     return new GameVersion(build, names.Release, names.Patch, buildHint);
   }
@@ -185,7 +189,7 @@ internal sealed class GameHost(System.IO.Abstractions.IFileSystem fs, string roo
 }
 
 internal sealed class TestAcceptanceClient(AcceptanceWorkspace ws) {
-  public async Task<Lip.Sdk.Mcmod.OperationResult> Install(
+  public async Task<Lip.Sdk.Internal.Mcmod.OperationResult> Install(
       IEnumerable<string> packages,
       bool dryRun = false,
       CancellationToken cancellationToken = default,
@@ -197,9 +201,9 @@ internal sealed class TestAcceptanceClient(AcceptanceWorkspace ws) {
     _ = (acceptEula, confirmed, assumeYes);
     await ws.Engine.InstallAsync(
         [.. packages],
-        new Lip.Sdk.Engine.OperationOptions(dryRun, noHooks, noDependencies),
+        new OperationOptions(dryRun, noHooks, noDependencies),
         cancellationToken);
-    return Lip.Sdk.Mcmod.OperationResult.Changed;
+    return Lip.Sdk.Internal.Mcmod.OperationResult.Changed;
   }
 
   public Task Update(
@@ -208,7 +212,7 @@ internal sealed class TestAcceptanceClient(AcceptanceWorkspace ws) {
       CancellationToken cancellationToken = default) =>
       ws.Engine.UpdateAsync(
           [.. packages],
-          new Lip.Sdk.Engine.OperationOptions(dryRun),
+          new OperationOptions(dryRun),
           cancellationToken);
 
   public Task Uninstall(
@@ -221,28 +225,29 @@ internal sealed class TestAcceptanceClient(AcceptanceWorkspace ws) {
     _ = (confirmed, assumeYes);
     return ws.Engine.UninstallAsync(
         [.. packages],
-        new Lip.Sdk.Engine.OperationOptions(dryRun, NoDependencies: noDependencies),
+        new OperationOptions(dryRun, NoDependencies: noDependencies),
         cancellationToken);
   }
 
-  public async Task<Lip.Sdk.Mcmod.OperationResult> Setup(
-      Lip.Sdk.Mcmod.SetupRequest request,
+  public async Task<Lip.Sdk.Internal.Mcmod.OperationResult> Setup(
+      McmodSetupRequest request,
       bool dryRun = false,
       CancellationToken cancellationToken = default,
       bool acceptEula = false) {
     _ = acceptEula;
     await ws.Engine.SetupAsync(
-        new Lip.Sdk.Engine.SetupRequest(
+        new SetupRequest(
             request.Game?.ToString(),
-            request.Build == Lip.Sdk.Mcmod.GameBuild.Linux ? "linux" : "windows",
+            request.Build == Lip.Sdk.Internal.Mcmod.GameBuild.Linux ? "linux" : "windows",
             request.Loader,
             request.LoaderVersion?.ToString(),
             []),
-        new Lip.Sdk.Engine.OperationOptions(dryRun),
+        new OperationOptions(dryRun),
         cancellationToken);
-    return Lip.Sdk.Mcmod.OperationResult.Changed;
+    return Lip.Sdk.Internal.Mcmod.OperationResult.Changed;
   }
 
   public async Task<IReadOnlyList<Semver.SemVersion>> PackageVersions(string id) =>
-      await ws.Engine.CreateService().PackageVersions(id);
+      await new WorkspaceEngine(
+          ws.Fs, ws.Root, ws.Host, new EngineNetwork("", ws.Host.Environment)).CreateService().PackageVersions(id);
 }

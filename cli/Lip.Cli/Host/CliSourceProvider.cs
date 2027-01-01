@@ -5,9 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Cli.Internal;
 using Lip.Cli.Modules.CurseForge;
-using Lip.Sdk;
-using Lip.Sdk.Host;
-using Lip.Sdk.Ids;
 using Semver;
 
 namespace Lip.Cli.Host;
@@ -17,10 +14,10 @@ namespace Lip.Cli.Host;
 /// LeviMC/Bedrock content) per protocol/lip-package.7.scd and protocol/lip-sdk.3.scd.
 internal sealed class CliSourceProvider(
     IFileSystem fileSystem,
-    IEnvironment environment,
+    HostEnvironment environment,
     string apiKey) : ISourceProvider {
   private readonly IFileSystem _fs = fileSystem;
-  private readonly IEnvironment _environment = environment;
+  private readonly HostEnvironment _environment = environment;
   private readonly string _apiKey = apiKey ?? "";
 
   public bool HandlesLocation(string location) => CurseForgeApi.IsRepository(location);
@@ -180,7 +177,7 @@ internal static class ContentSniffer {
       SpoolDirectory? spool = null) {
     DetectedContent? Make(string foundType, string key, SemVersion version) {
       string id = $"levimc.internal/{foundType}/{key}";
-      return Ids.IsValidId(id)
+      return LipClient.IsValidId(id)
           ? new DetectedContent(foundType, id, version.ToString(), ContentFileName(name, foundType))
           : null;
     }

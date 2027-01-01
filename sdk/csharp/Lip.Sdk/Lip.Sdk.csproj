@@ -25,13 +25,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Golang/ is a port of golang.org/x/mod (BSD-3-Clause): its license goes into the package. -->
+    <!-- Internal/Golang/ is a port of golang.org/x/mod (BSD-3-Clause): its license goes into the package. -->
     <None Include="..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <PropertyGroup>
     <PackageId>Lip.Sdk</PackageId>
-    <Description>C# SDK for the lip package format, catalogue, deep links, and workspace operations.</Description>
+    <Description>C# SDK for the lip package format, deep links, and workspace operations.</Description>
     <Authors>LeviMC</Authors>
     <PackageLicenseExpression>LGPL-3.0-only AND BSD-3-Clause</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -41,9 +41,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The modules ids and versions of lip-sdk(3). -->
-    <Using Include="Lip.Sdk.Ids" />
-    <Using Include="Lip.Sdk.Versions" />
+    <!-- Package ids and versions, which most of the SDK uses. -->
+    <Using Include="Lip.Sdk.Internal.Ids" />
+    <Using Include="Lip.Sdk.Internal.Versions" />
   </ItemGroup>
 
 </Project>

@@ -5,7 +5,7 @@ namespace Lip.Sdk.Tests.Json;
 
 public class GlobListJsonConverterTests {
   private static readonly JsonSerializerOptions _options = new() {
-    Converters = { new Sdk.Json.GlobListJsonConverter() }
+    Converters = { new Sdk.Internal.Json.GlobListJsonConverter() }
   };
 
   [Fact]

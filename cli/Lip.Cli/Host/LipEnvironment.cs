@@ -1,18 +1,18 @@
 using System.Globalization;
 using System.Net;
-using System.Runtime.InteropServices;
 using System.Text;
-using Lip.Sdk.Config;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Host;
 
-/// What lip tells the SDK about the system for an invocation (IEnvironment): its directories
-/// (LipDirectories, protocol/lip-userspace.7.scd, "Directories"); the time zone of the system and, on
-/// Windows, the display language and the format locale of the user, elsewhere LC_ALL,
-/// LC_MESSAGES and LANG of the invocation (protocol/config.toml.5.scd, "Region"); the proxy of the
-/// system; the environment variables of the invocation; and the HTTP transport.
-public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
+/// What lip reads of the system for an invocation: its directories (LipDirectories,
+/// protocol/lip-userspace.7.scd, "Directories"); the time zone of the system and, on Windows, the
+/// display language and the format locale of the user, elsewhere LC_ALL, LC_MESSAGES and LANG of
+/// the invocation (protocol/config.toml.5.scd, "Region"); and the proxies that the environment
+/// variables of the invocation and the system name, which Transport follows.
+public sealed class LipEnvironment(Invocation invocation) {
+  /// The automatic proxy (protocol/config.toml.5.scd, "User configuration").
+  private const string _automaticGithubProxy = "https://gh-proxy.org/https://github.com";
+
   /// The variables that decide the proxy of an invocation (protocol/lip.1.scd, ENVIRONMENT).
   private static readonly string[] s_proxyVariables = [
     "http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY",
@@ -28,18 +28,13 @@ public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
 
   private readonly Invocation _invocation = invocation;
   private HttpMessageHandler? _transport;
+  private HostEnvironment? _forSdk;
 
-  public string AppName => "lip";
-
-  public string UserAgent => "lip";
-
-  public string Platform { get; } = HostPlatform();
+  /// What the SDK knows of the system.
+  public HostEnvironment ForSdk => LazyInitializer.EnsureInitialized(
+      ref _forSdk, () => new HostEnvironment("lip", "lip", CacheDir, Transport));
 
   public string CacheDir => LipDirectories.CacheOf(_invocation);
-
-  public string DataDir => LipDirectories.DataOf(_invocation);
-
-  public string StateDir => LipDirectories.StateOf(_invocation);
 
   public string TimeZone {
     get {
@@ -83,11 +78,9 @@ public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
   public HttpMessageHandler Transport =>
       LazyInitializer.EnsureInitialized(ref _transport, SharedTransport);
 
-  public string? GetEnv(string name) => _invocation.GetEnvironmentVariable(name);
-
   /// The proxy of the system, as .NET reads it for the process, with its credentials as the user
   /// information of its URL.
-  public Uri? ProxyFor(Uri url) {
+  private static Uri? SystemProxyFor(Uri url) {
     IWebProxy system = HttpClient.DefaultProxy;
     if (system.IsBypassed(url) || system.GetProxy(url) is not Uri proxy || proxy == url) {
       return null;
@@ -109,7 +102,7 @@ public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
     Dictionary<string, string> settings = new(StringComparer.Ordinal);
     StringBuilder key = new();
     foreach (string name in s_proxyVariables) {
-      string? value = GetEnv(name);
+      string? value = _invocation.GetEnvironmentVariable(name);
       if (value is not null) {
         settings[name] = value;
       }
@@ -124,11 +117,7 @@ public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
       }
 
       HttpMessageHandler transport = new SharedHandler(new SocketsHttpHandler {
-        Proxy = new InvocationProxy(new Invocation("", settings) {
-          OpenStandardInput = () => Stream.Null,
-          OpenStandardOutput = () => Stream.Null,
-          OpenStandardError = () => Stream.Null,
-        }.Environment),
+        Proxy = new InvocationProxy(settings),
         UseProxy = true,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
       });
@@ -142,20 +131,10 @@ public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
     }
   }
 
-  /// Whether this invocation is in mainland China (protocol/config.toml.5.scd, "Region").
-  public bool IsMainlandChina() => Config.IsMainlandChina(TimeZone, Locales);
-
-  private static string HostPlatform() {
-    string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
-    string architecture = RuntimeInformation.OSArchitecture switch {
-      Architecture.X64 => "x64",
-      Architecture.Arm64 => "arm64",
-      Architecture.X86 => "x86",
-      Architecture.Arm => "arm",
-      Architecture other => other.ToString().ToLowerInvariant(),
-    };
-    return $"{os}-{architecture}";
-  }
+  /// The GitHub proxy when github_proxy is not configured: the automatic proxy in mainland China
+  /// (protocol/config.toml.5.scd, "Region"), otherwise null.
+  public string? AutomaticGithubProxy() =>
+      LipClient.IsMainlandChina(TimeZone, Locales) ? _automaticGithubProxy : null;
 
   private sealed class SharedHandler(HttpMessageHandler inner) : DelegatingHandler(inner) {
     protected override Task<HttpResponseMessage> SendAsync(
@@ -168,11 +147,12 @@ public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
     protected override void Dispose(bool disposing) { }
   }
 
-  private sealed class InvocationProxy(LipEnvironment env) : IWebProxy {
+  private sealed class InvocationProxy(Dictionary<string, string> variables) : IWebProxy {
     public ICredentials? Credentials { get; set; }
 
     public Uri? GetProxy(Uri destination) =>
-        Config.ProxyFromEnvironment(destination, env) ?? env.ProxyFor(destination);
+        EnvironmentProxy.For(destination, name => variables.GetValueOrDefault(name))
+            ?? SystemProxyFor(destination);
 
     public bool IsBypassed(Uri host) => GetProxy(host) is null;
   }

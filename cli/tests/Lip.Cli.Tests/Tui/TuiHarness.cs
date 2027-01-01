@@ -12,12 +12,9 @@ using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Config;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using Lip.Sdk.Ids;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Ids;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
 using Moq;
 using Semver;
 using CliCurseForge = Lip.Cli.Modules.CurseForge.CurseForge;
@@ -200,7 +197,7 @@ public sealed class TuiHarness : IDisposable {
   /// Creates an in-memory CatalogClient backed by a custom HTTP handler and MockFileSystem.
   public static CatalogClient CreateCatalog(
       IFileSystem fs, Func<string, CancellationToken, Task<string>> read) {
-    TestEnvironment env = new(transport: new FakeHttpHandler(async (req, ct) => {
+    HostEnvironment env = TestEnvironment.With(new FakeHttpHandler(async (req, ct) => {
       string body = await read(req.RequestUri!.ToString(), ct);
       return new HttpResponseMessage(HttpStatusCode.OK) {
         Content = new StringContent(body, Encoding.UTF8, "application/json"),
@@ -208,20 +205,20 @@ public sealed class TuiHarness : IDisposable {
     }));
     SdkTestHooks.Bind(env, fs);
     CliFileSystem.Bind(env, fs);
-    return Catalog.Open(new CatalogOptions("server", GameSetup.ServerPlatform), new HostServices(env));
+    return Catalog.Open(new CatalogOptions("server", GameSetup.ServerPlatform), env);
   }
 
   /// Creates an in-memory CurseForgeClient backed by a custom HTTP handler (or disabled when null).
   public static CurseForgeClient CreateCurseForge(
       IFileSystem fs, Func<string, string?>? read) {
     if (read is null) {
-      TestEnvironment disabled = new();
+      HostEnvironment disabled = TestEnvironment.With();
       SdkTestHooks.Bind(disabled, fs);
       CliFileSystem.Bind(disabled, fs);
-      return CliCurseForge.Open("", new HostServices(disabled));
+      return CliCurseForge.Open("", disabled);
     }
 
-    TestEnvironment env = new(transport: new FakeHttpHandler((req, _) => {
+    HostEnvironment env = TestEnvironment.With(new FakeHttpHandler((req, _) => {
       string? body = read(req.RequestUri!.ToString());
       return Task.FromResult(body is not null
           ? new HttpResponseMessage(HttpStatusCode.OK) {
@@ -231,7 +228,7 @@ public sealed class TuiHarness : IDisposable {
     }));
     SdkTestHooks.Bind(env, fs);
     CliFileSystem.Bind(env, fs);
-    return CliCurseForge.Open("test-api-key", new HostServices(env));
+    return CliCurseForge.Open("test-api-key", env);
   }
 
   /// Creates a LipWorkspace bound to fs and optional fake archive provider / config dir /
@@ -246,13 +243,12 @@ public sealed class TuiHarness : IDisposable {
       IGameProvider? gameProvider = null,
       IConfirmer? confirmer = null,
       HttpMessageHandler? transport = null) {
-    TestEnvironment env = new(transport: transport);
+    HostEnvironment env = TestEnvironment.With(transport);
     SdkTestHooks.Bind(env, fs, archives);
     CliFileSystem.Bind(env, fs);
-    TomlConfigProvider configuration =
-        new(fs, interaction, configDir ?? LipDirectories.Config);
-    HostServices host = new(
+    LipHost host = new(
         env,
+        LipClients.Profile,
         GameProvider: gameProvider ?? new FakeGameProvider(fs),
         CommandRunner: new CommandRunner(hookOutput),
         Reporter: new UserInteractionReporter(interaction),
@@ -260,9 +256,10 @@ public sealed class TuiHarness : IDisposable {
           Game = GameConsent.Always,
         },
         AssetHandler: new CliAssetHandler(fs),
-        SourceProvider: new CliSourceProvider(fs, env, CurseForgeApiKey.Value),
-        ConfigProvider: configuration);
-    return new LipWorkspace(fs, interaction, host, workspace, hookOutput);
+        SourceProvider: new CliSourceProvider(fs, env, CurseForgeApiKey.Value));
+    ConfigStore config = new(
+        fs, interaction, configDir ?? LipDirectories.Config, fs.Path.GetFullPath(workspace));
+    return new LipWorkspace(fs, interaction, host, workspace, config, hookOutput);
   }
 
   /// Starts the interface. Not async, so that the test reads text in the language of the
@@ -355,12 +352,7 @@ public sealed class TuiHarness : IDisposable {
   public ConfigStore Config => OpenConfig(Fs, Root);
 
   internal static ConfigStore OpenConfig(IFileSystem fs, string workspace) =>
-      Lip.Sdk.Config.Config.Open(
-          new HostServices(
-              new TestEnvironment(),
-              ConfigProvider: new TomlConfigProvider(
-                  fs, Mock.Of<IUserInteraction>(), LipDirectories.Config)),
-          workspace);
+      new(fs, Mock.Of<IUserInteraction>(), LipDirectories.Config, fs.Path.GetFullPath(workspace));
 
   /// What get returns in the language of the interface: Text(() => ModsText.Title).
   public string Text(Func<string> get) => L.In(Context.Language, get);
@@ -721,20 +713,12 @@ public static class TestClients {
   }
 }
 
-/// An in-memory IEnvironment for tests with an optional custom HTTP transport.
-internal sealed class TestEnvironment(HttpMessageHandler? transport = null) : IEnvironment {
+/// An environment for tests with an optional custom HTTP transport.
+internal static class TestEnvironment {
   private static readonly HttpMessageHandler s_defaultTransport = new HttpClientHandler();
-  public string AppName => "lip";
-  public string UserAgent => "lip-test";
-  public string Platform => GameSetup.ServerPlatform;
-  public string CacheDir => LipDirectories.Cache;
-  public string DataDir => LipDirectories.Data;
-  public string StateDir => LipDirectories.State;
-  public string TimeZone => "UTC";
-  public IReadOnlyList<string> Locales => ["en-US"];
-  public Uri? ProxyFor(Uri destination) => null;
-  public string? GetEnv(string name) => null;
-  public HttpMessageHandler Transport => transport ?? s_defaultTransport;
+
+  public static HostEnvironment With(HttpMessageHandler? transport = null) =>
+      new("lip", "lip-test", LipDirectories.Cache, transport ?? s_defaultTransport);
 }
 
 /// Minimal delegating HttpMessageHandler backed by a callback.
@@ -755,7 +739,7 @@ public static class TestOutcomes {
   public static PlanOutcome GameInstall { get; } = PlanOutcome.Of([
     new PlannedPackage(
         GameSetup.MinecraftId, "1.21.50", "install", false,
-        new Lip.Sdk.Versions.GameVersion("1.21.50", "1.21.50", null, "")),
+        new GameVersion("1.21.50", "1.21.50", null, "")),
   ]);
 
   public static PlanOutcome StateOnly { get; } = PlanOutcome.Of([
@@ -794,7 +778,7 @@ public sealed class FakeServerSetup(TuiHarness harness) : IServerSetup {
   }
 
   public async Task<PlanOutcome> Setup(
-      LipWorkspace workspace, Lip.Sdk.Engine.SetupRequest request, OperationRun run) {
+      LipWorkspace workspace, SetupRequest request, OperationRun run) {
     string build = request.Build == GameSetup.LinuxBuild ? "Linux" : "Windows";
     lock (Calls) {
       Calls.Add($"{request.Game} {build} {request.Loader} {request.LoaderVersion}"

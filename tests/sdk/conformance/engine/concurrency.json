@@ -55,7 +55,7 @@
         "a",
         "b"
       ],
-      "sharedEngine": true,
+      "sharedLip": true,
       "available": [
         {
           "name": "a",

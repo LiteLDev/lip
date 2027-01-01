@@ -1,5 +1,4 @@
 using Lip.Cli.Commands;
-using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tests;
 

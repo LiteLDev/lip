@@ -6,7 +6,6 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Host;
 using Microsoft.Win32;
 using SharpCompress.Compressors.Xz;
 

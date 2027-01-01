@@ -3,8 +3,6 @@ using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
@@ -150,7 +148,7 @@ public sealed class ManifestSaveDialog : Dialog {
     DependencyDraft? dependency = InstallPrediction.Entry(_draft, variant)?.Dependencies
         .FirstOrDefault(d => GameSetup.IsLoaderRepository(d.Id));
     return dependency is not null
-        ? Math.Max(0, loaders.ToList().FindIndex(l => Versions.Satisfies(l.ToString(), dependency.Range)))
+        ? Math.Max(0, loaders.ToList().FindIndex(l => LipClient.Satisfies(l.ToString(), dependency.Range)))
         : 0;
   }
 

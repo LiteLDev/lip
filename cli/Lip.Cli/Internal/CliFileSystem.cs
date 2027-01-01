@@ -1,20 +1,19 @@
 using System.Collections.Concurrent;
 using System.IO.Abstractions;
 using System.Runtime.CompilerServices;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Internal;
 
 /// Test-only filesystem hook for CLI app-side modules (Catalog, ModConfig, Modpack) so CLI tests
-/// using MockFileSystem can bind IFileSystem instances per IEnvironment or path.
+/// using MockFileSystem can bind IFileSystem instances per HostEnvironment or path.
 internal static class CliFileSystem {
   private static readonly IFileSystem s_real = new FileSystem();
   private static readonly AsyncLocal<IFileSystem?> s_current = new();
-  private static readonly ConditionalWeakTable<IEnvironment, IFileSystem> s_env = [];
+  private static readonly ConditionalWeakTable<HostEnvironment, IFileSystem> s_env = [];
   private static readonly ConcurrentDictionary<string, IFileSystem> s_paths =
       new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-  public static IFileSystem For(IEnvironment environment) =>
+  public static IFileSystem For(HostEnvironment environment) =>
       s_env.TryGetValue(environment, out IFileSystem? fs) ? fs : s_current.Value ?? s_real;
 
   public static IFileSystem ForPath(string path) {
@@ -40,7 +39,7 @@ internal static class CliFileSystem {
     return s_current.Value ?? s_real;
   }
 
-  internal static void Bind(IEnvironment environment, IFileSystem fs) =>
+  internal static void Bind(HostEnvironment environment, IFileSystem fs) =>
       s_env.AddOrUpdate(environment, fs);
 
   internal static void BindPath(string root, IFileSystem fs) =>

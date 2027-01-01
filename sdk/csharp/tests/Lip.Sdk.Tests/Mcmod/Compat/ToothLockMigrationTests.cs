@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Compat;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Compat;
+using Lip.Sdk.Internal.Storage;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;
 
@@ -13,7 +13,7 @@ public class ToothLockMigrationTests {
   private const string App = "example.com/app";
   private const string Other = "example.com/other";
 
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   private readonly WorkspaceHarness _ws = new();
 
@@ -75,7 +75,7 @@ public class ToothLockMigrationTests {
     string before = _ws.Fs.File.ReadAllText(ToothLockPath);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.List();
+    IReadOnlyList<McmodInstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Equal(
@@ -193,7 +193,7 @@ public class ToothLockMigrationTests {
     await _ws.Service.Uninstall([Other], _options);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.List();
+    IReadOnlyList<McmodInstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Empty(packages);

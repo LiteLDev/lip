@@ -1,5 +1,5 @@
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Resolution;
 using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Resolution;
@@ -1113,7 +1113,7 @@ public class ResolverTests {
 
   #endregion
 
-  private sealed class CountingReader : IArchiveReader {
+  private sealed class CountingReader : IPackageArchiveReader {
     private readonly ArchiveReader _inner = new();
 
     public System.Collections.Concurrent.ConcurrentDictionary<string, int> Counts { get; } = [];
@@ -1216,7 +1216,7 @@ public class ResolverTests {
       return Task.FromResult(GitHandle($"{spec}@rev:{commit}", spec, commit));
     }
 
-    public Task<Lip.Sdk.Sources.ISource> OpenAsset(IReadOnlyList<string> urls) =>
+    public Task<Lip.Sdk.Internal.Sources.ISource> OpenAsset(IReadOnlyList<string> urls) =>
         throw new NotSupportedException();
 
     private string AddCommit(string spec, string content) {

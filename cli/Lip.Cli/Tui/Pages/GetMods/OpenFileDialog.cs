@@ -1,7 +1,6 @@
 using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
@@ -129,7 +128,7 @@ public sealed class OpenFileDialog : Dialog {
     LipWorkspace client = context.Client;
     context.RunOperation(
         title,
-        async ct => await client.OpenEngine().GameAsync(ct),
+        async ct => await client.Lip.GameAsync(client.WorkspaceRoot, ct),
         game => {
           if (game is null) {
             context.Confirm(
@@ -142,13 +141,14 @@ public sealed class OpenFileDialog : Dialog {
               title,
               async run => {
                 if (run.DryRun) {
-                  return PlanOutcome.Of(await run.Engine.PlanAsync([package], update: false, run.Token));
+                  return PlanOutcome.Of(await run.Lip.PlanAsync(
+                      run.Workspace, [package], update: false, run.Token));
                 }
 
                 LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
                 try {
-                  await run.Engine.InstallAsync(
-                      [package], new OperationOptions(), run.Token);
+                  await run.Lip.InstallAsync(
+                      run.Workspace, [package], new OperationOptions(), run.Token);
                   return PlanOutcome.Empty;
                 }
                 finally {

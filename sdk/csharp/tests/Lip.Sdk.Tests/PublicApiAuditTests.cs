@@ -25,28 +25,12 @@ public sealed partial class PublicApiAuditTests {
     }
   }
 
-  private static readonly string[] s_expectedNamespaces = [
-    "Lip.Sdk",
-    "Lip.Sdk.Config",
-    "Lip.Sdk.Engine",
-    "Lip.Sdk.Host",
-    "Lip.Sdk.Ids",
-    "Lip.Sdk.PackageFile",
-    "Lip.Sdk.Sources",
-    "Lip.Sdk.Versions",
-  ];
-
+  // REQ-SDK-002
   [Fact]
-  public void ExportedNamespaces_AreExactlyThe8NormativeNamespaces() {
-    string[] actual = [
-      .. typeof(LipException).Assembly.GetExportedTypes()
-          .Select(t => t.Namespace ?? "")
-          .Distinct(StringComparer.Ordinal)
-          .Order(StringComparer.Ordinal),
-    ];
-
-    // REQ-SDK-002
-    Assert.Equal(s_expectedNamespaces, actual);
+  public void ExportedTypes_AreInOneNamespace() {
+    Assert.Equal(
+        ["Lip.Sdk"],
+        typeof(LipException).Assembly.GetExportedTypes().Select(t => t.Namespace).Distinct());
   }
 
   [Fact]
@@ -154,7 +138,7 @@ public sealed partial class PublicApiAuditTests {
   private static Dictionary<string, HashSet<string>> ParseProtTypeMembers() {
     Dictionary<string, HashSet<string>> result = new(StringComparer.Ordinal);
     string[] files = Directory.GetFiles(ProtCSharpDir, "*.cs");
-    Assert.Equal(8, files.Length);
+    Assert.NotEmpty(files);
 
     foreach (string file in files) {
       string raw = File.ReadAllText(file);

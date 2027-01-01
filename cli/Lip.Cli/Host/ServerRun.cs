@@ -1,9 +1,6 @@
 using System.Globalization;
 using System.IO.Abstractions;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Config;
-using Lip.Sdk.Engine;
-using Lip.Sdk.PackageFile;
 
 namespace Lip.Cli.Host;
 
@@ -53,9 +50,9 @@ public static class ServerRun {
 
       string restart;
       try {
-        restart = await workspace.ConfigStore.GetAsync(Scope.Workspace, Config.Restart) ?? "never";
+        restart = await workspace.ConfigStore.GetAsync(Scope.Workspace, ConfigKeys.Restart) ?? "never";
       }
-      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Lip.Sdk.LipException) {
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LipException) {
         RunTrace.Write("run", $"Cannot read the workspace configuration: {ex.Message}");
         restart = "never";
       }
@@ -96,12 +93,11 @@ public static class ServerRun {
   private static async Task<int> RunServer(
       LipWorkspace workspace, ServerSession session, ServerRunOptions options) {
     string root = workspace.WorkspaceRoot;
-    Engine engine = workspace.OpenEngine();
-    await engine.RecoverAsync();
-    StateFile? state = PackageFile.ReadState(root);
+    await workspace.Lip.RecoverAsync(root);
+    StateFile? state = LipClient.ReadState(root);
     if (state is { Side: not "server" }) {
-      throw new Lip.Sdk.LipException(
-          Lip.Sdk.ErrorCodes.PkgInvalidState,
+      throw new LipException(
+          ErrorCodes.PkgInvalidState,
           $"This workspace is for '{state.Side}', not 'server'.");
     }
 

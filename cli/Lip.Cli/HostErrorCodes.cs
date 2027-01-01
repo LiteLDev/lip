@@ -1,5 +1,4 @@
 using Lip.Cli.Host;
-using Lip.Sdk;
 
 namespace Lip.Cli;
 

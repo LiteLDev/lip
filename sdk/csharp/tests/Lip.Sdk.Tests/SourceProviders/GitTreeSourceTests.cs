@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Flurl;
-using Lip.Sdk.Git;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Sources;
 using Moq;
 
 namespace Lip.Sdk.Tests.Sources;

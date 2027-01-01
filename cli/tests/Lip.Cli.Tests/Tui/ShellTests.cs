@@ -4,8 +4,6 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Config;
-using Lip.Sdk.Engine;
 using TuiContext = Lip.Cli.Tui.AppContext;
 
 namespace Lip.Cli.Tests.Tui;
@@ -666,14 +664,14 @@ public sealed class ShellTests {
     await tui.WaitFor(_ => answer == "pkg");
   }
 
-  /// A workspace operation of the tests: it records its calls and engines, and says
+  /// A workspace operation of the tests: it records its calls and clients, and says
   /// what lip says.
   private static Func<OperationRun, Task<PlanOutcome>> Operation(
-      TuiHarness tui, List<string> calls, bool setup, List<Engine>? engines = null) =>
+      TuiHarness tui, List<string> calls, bool setup, List<LipClient>? clients = null) =>
       async run => {
         lock (calls) {
           calls.Add($"dryRun={run.DryRun} acceptEula={run.AcceptEula}");
-          engines?.Add(run.Engine);
+          clients?.Add(run.Lip);
         }
 
         IUserInteraction interaction = tui.InteractionOf(tui.Context.Client);
@@ -706,11 +704,11 @@ public sealed class ShellTests {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
     List<string> calls = [];
-    List<Engine> engines = [];
+    List<LipClient> clients = [];
     bool done = false;
 
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Install Alpha", Operation(tui, calls, setup: true, engines), () => done = true));
+        "Install Alpha", Operation(tui, calls, setup: true, clients), () => done = true));
 
     // The plan of the dry run, with [Apply] chosen.
     await tui.WaitFor("[ Apply ] [ Cancel ]");
@@ -733,9 +731,9 @@ public sealed class ShellTests {
     Assert.True(done);
     Assert.Equal(
         ["dryRun=True acceptEula=False", "dryRun=False acceptEula=True"], calls);
-    // The dry run and the operation after it share one Engine instance.
-    Assert.Equal(2, engines.Count);
-    Assert.Same(engines[0], engines[1]);
+    // The dry run and the operation after it share one LipClient.
+    Assert.Equal(2, clients.Count);
+    Assert.Same(clients[0], clients[1]);
     Assert.Contains("workspace", _pages[PageId.Server].Events);
   }
 
@@ -744,26 +742,26 @@ public sealed class ShellTests {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
     List<string> calls = [];
-    List<Engine> engines = [];
+    List<LipClient> clients = [];
 
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Install Alpha", Operation(tui, calls, setup: false, engines)));
+        "Install Alpha", Operation(tui, calls, setup: false, clients)));
     await tui.WaitFor("[ Apply ] [ Cancel ]");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("✓ Done.");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("✓ Done.");
 
-    // Another operation uses a fresh Engine.
+    // Another operation uses a LipClient of its own.
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Install Alpha", Operation(tui, calls, setup: false, engines)));
+        "Install Alpha", Operation(tui, calls, setup: false, clients)));
     await tui.WaitFor("[ Apply ] [ Cancel ]");
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone("[ Apply ]");
 
-    Assert.Equal(3, engines.Count);
-    Assert.Same(engines[0], engines[1]);
-    Assert.NotSame(engines[0], engines[2]);
+    Assert.Equal(3, clients.Count);
+    Assert.Same(clients[0], clients[1]);
+    Assert.NotSame(clients[0], clients[2]);
   }
 
   [Fact]
@@ -1247,7 +1245,7 @@ public sealed class ShellTests {
         new Dictionary<string, System.IO.Abstractions.TestingHelpers.MockFileData>(),
         TuiHarness.DefaultRoot);
     await TuiHarness.OpenConfig(fs, TuiHarness.DefaultRoot)
-        .SetAsync(Scope.User, Config.Language, "zh-Hant", TestContext.Current.CancellationToken);
+        .SetAsync(Scope.User, ConfigKeys.Language, "zh-Hant", TestContext.Current.CancellationToken);
 
     // Act
     using TuiHarness configured = Start(
@@ -1274,11 +1272,11 @@ public sealed class ShellTests {
     // Traditional Chinese, which is written to the configuration.
     await tui.Invoke(() => tui.Context.SetLanguage(Language.ZhHant));
     await tui.WaitFor("↑↓ 移動  Enter 開啟  Esc 結束");
-    for (int i = 0; i < 200 && await tui.Config.GetAsync(Scope.User, Config.Language, TestContext.Current.CancellationToken) != "zh-Hant"; i++) {
+    for (int i = 0; i < 200 && await tui.Config.GetAsync(Scope.User, ConfigKeys.Language, TestContext.Current.CancellationToken) != "zh-Hant"; i++) {
       await Task.Delay(25, TestContext.Current.CancellationToken);
     }
 
-    Assert.Equal("zh-Hant", await tui.Config.GetAsync(Scope.User, Config.Language, TestContext.Current.CancellationToken));
+    Assert.Equal("zh-Hant", await tui.Config.GetAsync(Scope.User, ConfigKeys.Language, TestContext.Current.CancellationToken));
 
     // English.
     await tui.Invoke(() => tui.Context.SetLanguage(Language.En));
@@ -1287,11 +1285,11 @@ public sealed class ShellTests {
     // Following the client again removes the key.
     await tui.Invoke(() => tui.Context.SetLanguage(null));
     await tui.WaitFor("↑↓ 移动  Enter 打开  Esc 退出");
-    for (int i = 0; i < 200 && await tui.Config.GetAsync(Scope.User, Config.Language, TestContext.Current.CancellationToken) is not null; i++) {
+    for (int i = 0; i < 200 && await tui.Config.GetAsync(Scope.User, ConfigKeys.Language, TestContext.Current.CancellationToken) is not null; i++) {
       await Task.Delay(25, TestContext.Current.CancellationToken);
     }
 
-    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.Language, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigKeys.Language, TestContext.Current.CancellationToken));
     Assert.Null(tui.Context.LanguageSetting);
   }
 

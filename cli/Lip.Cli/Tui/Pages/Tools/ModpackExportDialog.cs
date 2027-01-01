@@ -1,7 +1,6 @@
 using Lip.Cli.Modules.Modpack;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
@@ -134,7 +133,7 @@ public sealed class ModpackExportDialog : Dialog {
 
   private void Confirm() {
     string version = _version.Value;
-    if (Versions.Parse(version) is null) {
+    if (LipClient.ParseVersion(version) is null) {
       _error = ToolsText.NotAVersion;
       _focus = Form;
       _form.Focus = 1;

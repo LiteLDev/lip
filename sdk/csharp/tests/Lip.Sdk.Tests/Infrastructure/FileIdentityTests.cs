@@ -1,4 +1,4 @@
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 
 namespace Lip.Sdk.Tests.Infrastructure;
 

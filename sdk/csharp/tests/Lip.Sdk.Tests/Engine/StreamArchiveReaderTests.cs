@@ -1,12 +1,11 @@
 using System.Text;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Engine;
+using Lip.Sdk.Internal.Sources;
 
 namespace Lip.Sdk.Tests.Engine;
 
 // REQ-SDK-003
-/// Streamed access to archives between the SDK and its host (protocol/lip-sdk.3.scd, "host").
+/// Streamed access to archives between the SDK and its host (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed class StreamArchiveReaderTests {
   private static readonly byte[] s_content = [.. Enumerable.Range(0, 200_000).Select(i => (byte)(i * 31))];
 
@@ -117,9 +116,9 @@ public sealed class StreamArchiveReaderTests {
     using ConformanceEngine ws = new();
     ws.WriteFile("dir/data", s_content);
     ws.WriteFile("a.zip", ConformanceEngine.Zip(("data", s_content)));
-    foreach (IArchiveSource source in new[] {
-      Lip.Sdk.Sources.Sources.Directory(ws.PathOf("dir")),
-      Lip.Sdk.Sources.Sources.Zip(ws.PathOf("a.zip")),
+    foreach (IStreamArchiveReader source in new[] {
+      LipClient.OpenDirectory(ws.PathOf("dir")),
+      LipClient.OpenZip(ws.PathOf("a.zip")),
     }) {
       using (source) {
         Assert.Equal(s_content, await AssertSame(source, "data"));

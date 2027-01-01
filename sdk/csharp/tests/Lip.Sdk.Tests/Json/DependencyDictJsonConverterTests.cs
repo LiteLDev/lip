@@ -1,12 +1,12 @@
 using System.Text.Json;
-using Lip.Sdk.Entities;
+using Lip.Sdk.Internal.Entities;
 using Semver;
 
 namespace Lip.Sdk.Tests.Json;
 
 public class DependencyDictJsonConverterTests {
   private static readonly JsonSerializerOptions _options = new() {
-    Converters = { new Sdk.Json.PackageIdToSemVersionRangeDictionary() }
+    Converters = { new Sdk.Internal.Json.PackageIdToSemVersionRangeDictionary() }
   };
 
   [Fact]

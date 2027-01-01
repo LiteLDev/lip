@@ -49,8 +49,8 @@ publishing {
             artifactId = providers.gradleProperty('lipArtifactId').getOrElse('lip-sdk')
             pom {
                 name = 'lip SDK for Java'
-                description = 'The Java SDK of lip, the package installer of LeviMC: packages, workspaces, the catalogue,' +
-                        ' levimc:// links and the load order of mods, as protocol/ of the lip repository describes them.'
+                description = 'The Java SDK of lip, the package installer of LeviMC: packages, workspaces, package files' +
+                        ' and levimc:// links, as protocol/ of the lip repository describes them.'
                 url = 'https://github.com/LiteLDev/lip'
                 licenses {
                     license {

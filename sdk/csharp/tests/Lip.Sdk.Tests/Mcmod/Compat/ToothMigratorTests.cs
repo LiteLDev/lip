@@ -1,11 +1,11 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Entities;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Compat;
-using Lip.Sdk.Migration.PackageManifests;
+using Lip.Sdk.Internal.Entities;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Compat;
+using Lip.Sdk.Internal.Migration.PackageManifests;
 using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;

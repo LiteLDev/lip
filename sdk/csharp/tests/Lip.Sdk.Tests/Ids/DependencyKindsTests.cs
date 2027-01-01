@@ -1,6 +1,5 @@
 using System.Text.Json;
 
-using DependencyKey = Lip.Sdk.Ids.InternalDependencyKey;
 
 namespace Lip.Sdk.Tests.Ids;
 
@@ -32,7 +31,7 @@ public class DependencyKindsTests {
       "github.com/LiteLDev/LeviLamina", "", "")]
   internal void Classify_Key_GivesItsKind(
       string key, DependencyKind kind, string id, string variant, string buildHint) {
-    DependencyKey classified = DependencyKinds.Classify(key);
+    InternalDependencyKey classified = DependencyKinds.Classify(key);
 
     Assert.Equal(kind, classified.Kind);
     Assert.Equal(id, classified.Id);
@@ -97,8 +96,8 @@ public class DependencyKindsTests {
 
   [Fact]
   public void Classify_BdsWithABuild_IsMinecraftWithIt() {
-    DependencyKey bds = DependencyKinds.Classify("bds#linux");
-    DependencyKey minecraft = DependencyKinds.Classify("minecraft#linux");
+    InternalDependencyKey bds = DependencyKinds.Classify("bds#linux");
+    InternalDependencyKey minecraft = DependencyKinds.Classify("minecraft#linux");
 
     Assert.Equal((minecraft.Id, minecraft.Variant, minecraft.BuildHint),
         (bds.Id, bds.Variant, bds.BuildHint));
@@ -148,7 +147,7 @@ public class DependencyKindsTests {
       count++;
       string key = c.GetProperty("key").GetString()!;
       string value = c.GetProperty("value").GetString()!;
-      DependencyKey k = DependencyKinds.Classify(key);
+      InternalDependencyKey k = DependencyKinds.Classify(key);
       string kind = k.Kind switch {
         DependencyKind.Fake => "fake",
         DependencyKind.Ignored => "ignored",

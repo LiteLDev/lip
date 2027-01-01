@@ -2,44 +2,40 @@ using System.IO.Abstractions;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Modules.CurseForge;
-using Lip.Sdk;
-using Lip.Sdk.Config;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Host;
 
-/// Thin CLI host composition over lip-sdk(3) modules: holds HostServices, ConfigStore,
-/// CatalogClient, CurseForgeClient, and opens Engine instances for a workspace.
+/// What the CLI uses for one workspace: the host and the client of the SDK (lip-sdk(3)), the
+/// configuration, the catalogue and CurseForge.
 public sealed class LipWorkspace {
-  private static readonly string[] s_protectedDirs = [CliAssetHandler.ModsDirectory];
   private readonly Func<Stream>? _hookOutput;
-  private Engine? _engine;
+  private readonly LipEnvironment _environment = Invocation.Current.Environment;
 
   internal LipWorkspace(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
-      HostServices host,
+      LipHost host,
       string workspaceRoot,
+      ConfigStore configStore,
       Func<Stream>? hookOutput = null) {
     FileSystem = fileSystem;
     UserInteraction = userInteraction;
     Host = host;
+    Lip = new LipClient(host);
     WorkspaceRoot = fileSystem.Path.GetFullPath(workspaceRoot);
     _hookOutput = hookOutput;
-    ConfigStore = Config.Open(host, WorkspaceRoot);
-    Catalog = Lip.Cli.Modules.Catalog.Catalog.Open(
-        new CatalogOptions("server", GameSetup.ServerPlatform), host);
-    CurseForge = Lip.Cli.Modules.CurseForge.CurseForge.Open(CurseForgeApiKey.Value, host);
+    ConfigStore = configStore;
+    Catalog = Modules.Catalog.Catalog.Open(
+        new CatalogOptions("server", GameSetup.ServerPlatform), host.Environment);
+    CurseForge = Modules.CurseForge.CurseForge.Open(CurseForgeApiKey.Value, host.Environment);
   }
 
   public IFileSystem FileSystem { get; }
 
   public IUserInteraction UserInteraction { get; }
 
-  public HostServices Host { get; }
+  /// The host without the configuration (ConfiguredHostAsync).
+  public LipHost Host { get; }
 
   public string WorkspaceRoot { get; }
 
@@ -49,44 +45,44 @@ public sealed class LipWorkspace {
 
   public CurseForgeClient CurseForge { get; }
 
-  /// The Engine of the workspace. It reads the configuration for each operation.
-  public Engine OpenEngine() => _engine ??= CreateFreshEngine();
+  /// The SDK for what follows no setting: reading what is installed, recovering and the cache.
+  public LipClient Lip { get; }
 
-  /// Creates a new Engine for a fresh operation or preview-then-apply pair.
-  public Engine CreateFreshEngine() =>
-      EngineFactory.Open(
-          WorkspaceRoot,
-          new EngineOptions("server", GameSetup.ServerPlatform, ProtectedDirs: s_protectedDirs),
-          Host);
+  /// The SDK for an operation, or a preview and its operation, which follows the configuration as
+  /// it is now.
+  public async Task<LipClient> ConfiguredLipAsync(CancellationToken cancellationToken = default) =>
+      new(await ConfiguredHostAsync(cancellationToken));
 
-  public async Task<string?> ConfiguredGithubProxyAsync(CancellationToken cancellationToken = default) =>
-      await ConfigStore.GetAsync(Scope.User, Config.GithubProxy, cancellationToken);
-
-  public async Task<string> EffectiveGithubProxyAsync(CancellationToken cancellationToken = default) {
-    string? configured = await ConfiguredGithubProxyAsync(cancellationToken);
-    bool inChina = Config.IsMainlandChina(Host.Environment.TimeZone, Host.Environment.Locales);
-    return Config.EffectiveGithubProxy(configured, configured is not null, inChina);
+  /// The host with the settings that the SDK follows, as the user configuration is now.
+  public async Task<LipHost> ConfiguredHostAsync(
+      CancellationToken cancellationToken = default) {
+    IReadOnlyList<Setting> settings = await ConfigStore.ListAsync(Scope.User, cancellationToken);
+    string? Value(string key) => settings.Single(setting => setting.Key == key).Value;
+    return Host with {
+      Config = new HostConfig(
+          Value(ConfigKeys.GithubProxy) ?? AutomaticGithubProxy() ?? "",
+          IgnoreScripts: Value(ConfigKeys.RunHooks) == "false"),
+    };
   }
 
-  public string? AutomaticGithubProxy() =>
-      Config.IsMainlandChina(Host.Environment.TimeZone, Host.Environment.Locales)
-          ? Config.EffectiveGithubProxy(null, configured: false, inMainlandChina: true)
-          : null;
+  public async Task<string?> ConfiguredGithubProxyAsync(CancellationToken cancellationToken = default) =>
+      await ConfigStore.GetAsync(Scope.User, ConfigKeys.GithubProxy, cancellationToken);
+
+  public string? AutomaticGithubProxy() => _environment.AutomaticGithubProxy();
 
   public async Task<string?> LanguageAsync(CancellationToken cancellationToken = default) =>
-      await ConfigStore.GetAsync(Scope.User, Config.Language, cancellationToken);
+      await ConfigStore.GetAsync(Scope.User, ConfigKeys.Language, cancellationToken);
 
   public LipWorkspace WithUserInteraction(IUserInteraction ui) =>
       LipClients.Create(FileSystem, ui, _hookOutput, WorkspaceRoot);
 
-  public StateFile? ReadState() => PackageFile.ReadState(WorkspaceRoot);
+  public StateFile? ReadState() => LipClient.ReadState(WorkspaceRoot);
 
-  /// The game and the packages of the workspace, as Engine.GameAsync and Engine.PackagesAsync
+  /// The game and the packages of the workspace, as LipClient.GameAsync and LipClient.PackagesAsync
   /// tell them, and the state file when withState asks for it. When lip provides the game, one
   /// read of the state file gives all of them, and the packages leave out the game.
   internal async Task<InstalledState> ReadInstalledAsync(
       bool withState = false, CancellationToken cancellationToken = default) {
-    Engine engine = OpenEngine();
     cancellationToken.ThrowIfCancellationRequested();
     if (Host.GameProvider is BdsGameProvider && ReadStateOrNull() is {
       Side: "server", Platform: GameSetup.ServerPlatform
@@ -94,17 +90,18 @@ public sealed class LipWorkspace {
       return new InstalledState(
           BdsGameProvider.GameOf(state),
           [.. state.Packages.Select(p => new InstalledPackage(
-              Ids.Identity(p.Manifest.Id, p.Variant), p.Manifest.Id, p.Variant,
+              LipClient.Identity(p.Manifest.Id, p.Variant), p.Manifest.Id, p.Variant,
               p.Manifest.Version, p.Manifest.Info?.Name, p.Manifest.Info?.Description,
               p.Manifest.Info?.Logo, p.Manifest.Info?.Tags ?? [], p.Explicit, p.Ref ?? "",
               p.Files, p.AssetData))],
           state);
     }
 
-    // Without a state file, with one that the engine refuses, or with another game provider,
-    // the engine tells.
-    GameVersion? game = await engine.GameAsync(cancellationToken);
-    IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(cancellationToken);
+    // Without a state file, with one that the SDK refuses, or with another game provider,
+    // the SDK tells.
+    GameVersion? game = await Lip.GameAsync(WorkspaceRoot, cancellationToken);
+    IReadOnlyList<InstalledPackage> packages =
+        await Lip.PackagesAsync(WorkspaceRoot, cancellationToken);
     return new InstalledState(game, packages, withState ? ReadState() : null);
   }
 
@@ -122,8 +119,12 @@ public sealed class LipWorkspace {
 internal sealed record InstalledState(
     GameVersion? Game, IReadOnlyList<InstalledPackage> Packages, StateFile? State);
 
-/// Composes HostServices and LipWorkspace for the current Invocation.
+/// Composes the host and the LipWorkspace for the current Invocation.
 public static class LipClients {
+  /// The workspaces of lip: those of the server on win-x64.
+  public static HostProfile Profile { get; } = new(
+      "server", GameSetup.ServerPlatform, ProtectedDirs: [CliAssetHandler.ModsDirectory]);
+
   public static LipWorkspace Create(IUserInteraction userInteraction) =>
       Create(new FileSystem(), userInteraction);
 
@@ -136,24 +137,18 @@ public static class LipClients {
     string root = workspace ?? (invocation == Invocation.Process
         ? fileSystem.Directory.GetCurrentDirectory()
         : invocation.WorkingDirectory);
-    HostServices host = Services(fileSystem, userInteraction, hookOutput, root);
-    return new LipWorkspace(fileSystem, userInteraction, host, root, hookOutput);
-  }
-
-  public static HostServices Services(
-      IFileSystem fileSystem,
-      IUserInteraction userInteraction,
-      Func<Stream>? hookOutput = null,
-      string? workspace = null) {
-    LipEnvironment environment = Invocation.Current.Environment;
-    TomlConfigProvider configuration = new(
-        fileSystem, userInteraction, LipDirectories.ConfigOf(Invocation.Current));
-    WorkspaceSystemPreparer systemPreparer = new(fileSystem, userInteraction, configuration);
+    LipEnvironment system = invocation.Environment;
+    HostEnvironment environment = system.ForSdk;
+    ConfigStore config = new(
+        fileSystem, userInteraction, LipDirectories.ConfigOf(invocation),
+        fileSystem.Path.GetFullPath(root));
+    WorkspaceSystemPreparer systemPreparer = new(fileSystem, userInteraction, config);
     CatalogClient catalog = Catalog.Open(
         new CatalogOptions("server", GameSetup.ServerPlatform),
-        new HostServices(environment));
-    return new HostServices(
+        environment);
+    LipHost host = new(
         environment,
+        Profile,
         GameProvider: new BdsGameProvider(
             fileSystem,
             userInteraction,
@@ -162,13 +157,10 @@ public static class LipClients {
             catalog: catalog),
         CommandRunner: new CommandRunner(hookOutput),
         Reporter: new UserInteractionReporter(userInteraction),
-        Confirmer: new UserInteractionConfirmer(
-            userInteraction,
-            systemPreparer,
-            () => workspace ?? fileSystem.Directory.GetCurrentDirectory()),
+        Confirmer: new UserInteractionConfirmer(userInteraction, systemPreparer, () => root),
         AssetHandler: new CliAssetHandler(fileSystem, environment.CacheDir),
-        SourceProvider: new CliSourceProvider(fileSystem, environment, CurseForgeApiKey.Value),
-        ConfigProvider: configuration);
+        SourceProvider: new CliSourceProvider(fileSystem, environment, CurseForgeApiKey.Value));
+    return new LipWorkspace(fileSystem, userInteraction, host, root, config, hookOutput);
   }
 
   public static void UseOptions(
@@ -178,9 +170,7 @@ public static class LipClients {
       GameConsent game = GameConsent.Never,
       bool acceptEula = false,
       bool dryRun = false) {
-    if (workspace.Host.ConfigProvider is TomlConfigProvider configuration) {
-      configuration.DryRun = dryRun;
-    }
+    workspace.ConfigStore.DryRun = dryRun;
 
     if (workspace.Host.GameProvider is BdsGameProvider provider) {
       provider.AcceptRosettaLicense = acceptRosettaLicense;
@@ -194,12 +184,12 @@ public static class LipClients {
     }
   }
 
-  /// Before lip carries out a setup, confirms any left-out packages from Engine.PlanSetupAsync
+  /// Before lip carries out a setup, confirms any left-out packages from LipClient.PlanSetupAsync
   /// (protocol/lip-setup.1.scd, "Setting up"; protocol/lip-sdk.3.scd, "Workspace setup").
   /// Nothing is planned when the workspace has no package that a setup could leave out.
   public static async Task ConfirmLeftOutAsync(
       LipWorkspace workspace,
-      Engine engine,
+      LipClient lip,
       SetupRequest request,
       CancellationToken cancellationToken) {
     if (!MayLeaveOut(workspace)) {
@@ -208,7 +198,7 @@ public static class LipClients {
 
     await ConfirmLeftOutAsync(
         workspace,
-        () => engine.PlanSetupAsync(request, cancellationToken));
+        () => lip.PlanSetupAsync(workspace.WorkspaceRoot, request, cancellationToken));
   }
 
   /// Whether a setup could leave out a package: an explicitly installed one other than the
@@ -217,7 +207,7 @@ public static class LipClients {
   private static bool MayLeaveOut(LipWorkspace workspace) {
     IFileSystem fs = workspace.FileSystem;
     bool Exists(string file) => fs.File.Exists(fs.Path.Join(workspace.WorkspaceRoot, file));
-    if (Exists(PackageFile.JournalFileName)) {
+    if (Exists(LipClient.JournalFileName)) {
       return true;
     }
 
@@ -244,14 +234,14 @@ public static class LipClients {
   /// non-loader packages that would be left out (uninstalled).
   public static Task ConfirmLeftOutForPlanAsync(
       LipWorkspace workspace,
-      Engine engine,
+      LipClient lip,
       IReadOnlyList<string> packages,
       bool update,
       CancellationToken cancellationToken) =>
       ConfirmLeftOutForPlanAsync(
           workspace,
           workspace.ReadState(),
-          () => engine.PlanAsync(packages, update, cancellationToken));
+          () => lip.PlanAsync(workspace.WorkspaceRoot, packages, update, cancellationToken));
 
   internal static async Task ConfirmLeftOutForPlanAsync(
       LipWorkspace workspace,
@@ -266,7 +256,7 @@ public static class LipClients {
             .Where(p => p.Explicit
                 && !GameSetup.IsGameId(p.Manifest.Id)
                 && !GameSetup.IsLoaderRepository(p.Manifest.Id))
-            .Select(p => NormalizeIdentity(Ids.Identity(p.Manifest.Id, p.Variant))),
+            .Select(p => NormalizeIdentity(LipClient.Identity(p.Manifest.Id, p.Variant))),
         StringComparer.Ordinal);
     if (kept.Count == 0) {
       return;
@@ -343,7 +333,7 @@ public static class LipClients {
   private static string NormalizeIdentity(string identity) {
     int hash = identity.IndexOf('#');
     return hash < 0
-        ? Ids.PackageKey(identity)
-        : $"{Ids.PackageKey(identity[..hash])}#{identity[(hash + 1)..]}";
+        ? LipClient.PackageKey(identity)
+        : $"{LipClient.PackageKey(identity[..hash])}#{identity[(hash + 1)..]}";
   }
 }
