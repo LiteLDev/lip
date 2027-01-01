@@ -6,7 +6,9 @@ name: Check (Internal)
 #   plan: .github/scripts/plan-checks.py says which checks run on which runner. With mode=pr each check
 #     that the change touches has a job of its own; with mode=full a machine runs all of its checks.
 #   run: every check is a step, and runs whether or not those before it passed.
-#   pr-merge-ready: the one result of the run.
+#   pr-merge-ready: the one result of the run. After every check of mode=full it is named Full Check
+#     Passed, which later runs of the same commit look for.
+#   With release-version, the files that the checks build and install are those to release.
 on:
   workflow_call:
     inputs:
@@ -14,6 +16,17 @@ on:
         description: 'Check mode: pr (Linux + Windows, path-filtered offline checks) or full (complete matrix, regression, e2e, MSI, packaging)'
         required: true
         type: string
+      reuse:
+        description: 'Whether to skip the checks when this commit passed mode=full lately'
+        type: boolean
+        default: false
+      release-version:
+        description: 'The version to build, check and upload the files of lip for'
+        type: string
+        default: ''
+    secrets:
+      CURSEFORGE_API_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       mode:
@@ -27,6 +40,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   plan:
@@ -34,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
+      gate: ${{ steps.plan.outputs.gate }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +56,9 @@ jobs:
       - id: plan
         env:
           MODE: ${{ inputs.mode }}
+          REUSE: ${{ inputs.reuse }}
+          RELEASE_VERSION: ${{ inputs.release-version }}
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BASE_REF: ${{ github.base_ref }}
@@ -186,8 +204,16 @@ jobs:
         if: ${{ !cancelled() && contains(matrix.checks, 'build') }}
         timeout-minutes: 30
         shell: bash
+        env:
+          LIP_VERSION: &version ${{ inputs.release-version || '0.0.0-ci' }}
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: bash .github/scripts/package-cli.sh ${{ matrix.runtime }} "$LIP_VERSION"
+
+      - name: CLI / Smoke
+        if: ${{ !cancelled() && contains(matrix.checks, 'smoke') && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
+        shell: bash
         run: |
-          dotnet publish cli/Lip.Cli -o bin -r ${{ matrix.runtime }} --self-contained -p:DebugType=embedded
           dir=$(cd bin && { pwd -W 2>/dev/null || pwd; })
           exe=$( [ -f bin/lip.exe ] && echo lip.exe || echo lip )
           LIP_TEST_EXECUTABLE="$dir/$exe" \
@@ -202,24 +228,47 @@ jobs:
           ./cli/packaging/wix/build.ps1 -Version 0.0.2 -Arch x64 -BinDir bin -OutDir msi
           ./cli/packaging/wix/test.ps1 -ArtifactsDir msi -Arch x64 -Scenario Msi
 
+      - name: CLI / Verify
+        if: ${{ !cancelled() && contains(matrix.checks, 'verify') && steps.build.outcome == 'success' && runner.os != 'Windows' }}
+        timeout-minutes: 10
+        env: &e2e-env
+          LIP_VERSION: *version
+          LIP_GITHUB_PROXY: http://127.0.0.1:8765/
+        run: bash .github/scripts/e2e-unix.sh ${{ matrix.runtime }} install
+
+      - name: CLI / Verify
+        if: ${{ !cancelled() && contains(matrix.checks, 'verify') && steps.build.outcome == 'success' && runner.os == 'Windows' }}
+        timeout-minutes: 15
+        shell: pwsh
+        env: *e2e-env
+        run: ./.github/scripts/e2e-windows.ps1 -Runtime '${{ matrix.runtime }}' -InstallOnly
+
       # Last, as it adds a user to the machine and, on Windows, marks the Visual C++ runtime uninstalled.
       - name: CLI / E2E
         if: ${{ !cancelled() && contains(matrix.checks, 'e2e') && steps.build.outcome == 'success' && runner.os != 'Windows' }}
         timeout-minutes: 40
-        env: &e2e-env
-          LIP_VERSION: 0.0.0-ci
-          LIP_GITHUB_PROXY: http://127.0.0.1:8765/
+        env: *e2e-env
         run: bash .github/scripts/e2e-unix.sh ${{ matrix.runtime }}
 
       - name: CLI / E2E
         if: ${{ !cancelled() && contains(matrix.checks, 'e2e') && steps.build.outcome == 'success' && runner.os == 'Windows' }}
-        timeout-minutes: 30
+        timeout-minutes: 35
         shell: pwsh
         env: *e2e-env
         run: ./.github/scripts/e2e-windows.ps1 -Runtime '${{ matrix.runtime }}'
 
+      # Only once every check of this job has passed.
+      - name: CLI / Upload
+        if: ${{ inputs.release-version != '' && contains(matrix.checks, 'build') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: lip-${{ inputs.release-version }}-${{ matrix.runtime }}
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
   pr-merge-ready:
-    name: PR Merge Ready
+    name: ${{ needs.plan.outputs.gate || 'PR Merge Ready' }}
     runs-on: ubuntu-latest
     if: always()
     needs:

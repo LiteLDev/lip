@@ -1,22 +1,43 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Tags the exact tested commit ($GITHUB_SHA) and creates the GitHub Release with Keep a Changelog notes.
-# A failed attempt of the same run may have left the tag.
-if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1; then
-  git tag "$TAG" "$GITHUB_SHA"
-  git push origin "refs/tags/$TAG"
-elif [ "$(git rev-parse "$TAG^{commit}")" != "$GITHUB_SHA" ]; then
-  echo "::error::Tag $TAG already exists on origin, on another commit."
+# Creates the GitHub Release of the exact tested commit ($GITHUB_SHA) with Keep a Changelog notes.
+# lip self-update goes by tags, so the files are uploaded to a draft first, and the tag is pushed
+# just before the draft is published. git pushes the tag: GitHub can refuse the token of a workflow
+# a release that names a commit whose workflows differ from those of main.
+
+expected=$(printf "lip-$VERSION-%s\n" linux-x64.tar.xz osx-arm64.zip osx-x64.zip \
+  win-arm64.msi win-arm64.zip win-x64.msi win-x64.zip | LC_ALL=C sort)
+actual=$(find dist -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+empty=$(find dist -type f -empty)
+if [ "$actual" != "$expected" ] || [ -n "$empty" ]; then
+  echo "::error::The files to release are not those expected."
+  diff <(echo "$expected") <(echo "$actual") || true
+  [ -z "$empty" ] || echo "Empty: $empty"
   exit 1
 fi
 
+# A failed attempt of the same run may have left the tag.
+tagged=false code=0
+git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null || code=$?
+if [ "$code" -eq 0 ]; then
+  if [ "$(git rev-parse "$TAG^{commit}")" != "$GITHUB_SHA" ]; then
+    echo "::error::Tag $TAG already exists on origin, on another commit."
+    exit 1
+  fi
+  tagged=true
+elif [ "$code" -ne 2 ]; then
+  echo "::error::Could not tell whether there is a tag $TAG."
+  exit 1
+fi
+
+kind=() latest=()
 if [[ "$TAG" == *-* ]]; then
-  flags=(--prerelease)
-elif [[ "$(git tag --list 'v*' | grep -vF -- - | sort -V | tail -1)" == "$TAG" ]]; then
-  flags=(--latest)
+  kind=(--prerelease)
+elif [[ "$({ git tag --list 'v*'; echo "$TAG"; } | grep -vF -- - | sort -V | tail -1)" == "$TAG" ]]; then
+  latest=(--latest)
 else
-  flags=(--latest=false)
+  latest=(--latest=false)
 fi
 base="${TAG%%-*}"
 previous=$({ git tag --list 'v*' | grep -vF -- - | grep -vxF "$base"; echo "$base"; } \
@@ -50,7 +71,7 @@ while IFS= read -r line; do
   [ -z "$breaking" ] || text="**Breaking:** $text"
   printf -v "$section" '%s- %s ([#%s](%s))\n' "${!section}" "$text" "$number" "$url"
 done < <(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-  -f tag_name="$TAG" ${previous:+-f previous_tag_name="$previous"} -q .body)
+  -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" ${previous:+-f previous_tag_name="$previous"} -q .body)
 
 if [ -n "$previous" ]; then
   link="https://github.com/$GITHUB_REPOSITORY/compare/$previous...$TAG"
@@ -69,8 +90,23 @@ fi
 } > "$RUNNER_TEMP/notes.md"
 cat "$RUNNER_TEMP/notes.md"
 
+# Drafts that a failed attempt left.
+releases="repos/$GITHUB_REPOSITORY/releases"
+drafts=$(gh api --paginate "$releases?per_page=100" \
+  --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id")
+for id in $drafts; do
+  gh api -X DELETE "$releases/$id" --silent
+done
+
 gh release create "$TAG" dist/* \
-  --verify-tag \
+  --draft \
   --title "$TAG" \
   --notes-file "$RUNNER_TEMP/notes.md" \
-  "${flags[@]}"
+  "${kind[@]}"
+
+if [ "$tagged" = false ]; then
+  git tag "$TAG" "$GITHUB_SHA"
+  git push origin "refs/tags/$TAG"
+fi
+
+gh release edit "$TAG" --tag "$TAG" --verify-tag --draft=false "${latest[@]}"

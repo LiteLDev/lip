@@ -10,31 +10,48 @@ lip=$1
 workspace=$(mktemp -d)
 cd "$workspace" || exit 1
 
-with_deadline() {
-  local seconds=$1
-  shift
-  "$@" &
-  local pid=$!
-  (
-    sleep "$seconds"
-    if kill -0 "$pid" 2> /dev/null; then
-      echo "::error::$* has run for $seconds seconds; these are the processes."
+shown=0
+# Writes the whole lines that server.log has more since the last call.
+show() {
+  [ -e server.log ] || return 0
+  local lines
+  lines=$(($(wc -l < server.log)))
+  if [ "$lines" -gt "$shown" ]; then
+    sed -n "$((shown + 1)),${lines}p" server.log
+    shown=$lines
+  fi
+}
+
+# Waits for the process PID, which runs WHAT, and ends it after SECONDS. Waits here, so that no
+# sleep is left behind to hold the output of this script open.
+await() {
+  local pid=$1 seconds=$2 what=$3
+  local end=$((SECONDS + seconds))
+  while kill -0 "$pid" 2> /dev/null; do
+    show
+    if [ "$SECONDS" -ge "$end" ]; then
+      echo "::error::$what has run for $seconds seconds; these are the processes."
       ps -A -o pid,ppid,etime,state,command 2> /dev/null || ps -ef
-      kill "$pid"
+      kill "$pid" 2> /dev/null
+      sleep 5
+      # lip run outlives SIGTERM for as long as its server runs.
+      kill -9 "$pid" 2> /dev/null
+      break
     fi
-  ) &
-  local watchdog=$!
+    sleep 1
+  done
   wait "$pid"
   local code=$?
-  kill "$watchdog" 2> /dev/null
+  show
   return "$code"
 }
 
-with_deadline 720 "$lip" setup --loader levilamina --accept-eula --accept-rosetta-license || exit 1
+"$lip" setup --loader levilamina --accept-eula --accept-rosetta-license &
+await $! 720 "lip setup" || exit 1
 
 : > server.log
 wait_for() {
-  for ((i = 0; i < 600; i++)); do
+  for ((i = 0; i < 300; i++)); do
     if grep -q "$1" server.log; then
       return 0
     fi
@@ -54,9 +71,12 @@ feed() {
   echo stop
 }
 
-"$lip" run --accept-rosetta-license < <(feed) 2>&1 | tee server.log
-code=${PIPESTATUS[0]}
+# To a file, so that a process that lip run leaves behind cannot hold this script.
+"$lip" run --accept-rosetta-license < <(feed) > server.log 2>&1 &
+await $! 660 "lip run"
+code=$?
 touch exited
+tail -n +$((shown + 1)) server.log
 
 if ! grep -q 'LeviLamina Loaded' server.log; then
   echo "::error::LeviLamina was not loaded (lip run exited with $code)."

@@ -1,27 +1,33 @@
 name: Full Check
 
-# Runs the complete check suite by delegating to _check.yml (mode=full):
-# - Nightly on main (schedule)
-# - On every push to release/* (cancelling an earlier unfinished run on the same branch)
-# - As the pre-release gate invoked by release.yml (workflow_call)
-# - Manually via workflow_dispatch
+# Runs the complete check suite by delegating to _check.yml (mode=full). No push runs it.
+# - Nightly on main (schedule), unless this commit passed it in the last 7 days
+# - Manually via workflow_dispatch, always in full
+# - As the gate of release.yml (workflow_call), which builds and checks the files to release. When
+#   this commit passed in the last 7 days, only those files are built, installed and checked.
 on:
   schedule:
-    - cron: '0 0 * * *'
-  push:
-    branches:
-      - 'release/*'
+    # Off the hour, when scheduled runs wait longest.
+    - cron: '23 0 * * *'
   workflow_call:
+    inputs:
+      release-version:
+        required: true
+        type: string
+    secrets:
+      CURSEFORGE_API_KEY:
+        required: true
   workflow_dispatch:
 
-# As a called workflow, github.workflow is the caller's: without a prefix of its own, the group would be
-# that of release.yml, which GitHub cancels as a deadlock.
+# As a called workflow, github.workflow is the caller's, so that a release and a Full Check of the
+# same branch do not cancel each other.
 concurrency:
   group: full-check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   check:
@@ -29,3 +35,7 @@ jobs:
     uses: ./.github/workflows/_check.yml
     with:
       mode: full
+      reuse: ${{ github.event_name == 'schedule' || inputs.release-version != '' }}
+      release-version: ${{ inputs.release-version || '' }}
+    secrets:
+      CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
