@@ -1,7 +1,7 @@
 // Package report provides internal progress helpers backed by host.Progress.
 package report
 
-import "github.com/LiteLDev/lip/sdk/go/host"
+import "github.com/LiteLDev/lip/sdk/go/internal/host"
 
 type Stage = host.ProgressStage
 type Unit = host.ProgressUnit

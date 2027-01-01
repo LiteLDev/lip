@@ -74,7 +74,7 @@ func (in *Installer) normalizedProtectedDirs() []string {
 }
 
 // isProtectedDir reports whether a workspace-relative path equals one of
-// EngineOptions.ProtectedDirs.
+// host.Profile.ProtectedDirs.
 func (in *Installer) isProtectedDir(path string) bool {
 	trimmed := strings.TrimRight(path, "/")
 	if trimmed == "" {

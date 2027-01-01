@@ -62,10 +62,12 @@ const (
 // File lists of commits and blobs are kept in Objects (a cache of the
 // client's own when nil) and read from it instead of the remote.
 //
-// The zero value is usable; a RemoteClient is safe for concurrent use and
+// A RemoteClient with HTTP and TempDir set is usable. It is safe for concurrent use and
 // must not be copied after first use.
 type RemoteClient struct {
-	// HTTP is the client to use; nil means defaultHTTPClient.
+	// HTTP is the client to use (httpclient.ForEnv). It must refuse https ->
+	// http redirects, so that a downgraded discovery fails instead of
+	// re-basing later POSTs on a plaintext endpoint.
 	HTTP *http.Client
 	// GithubProxy is the github_proxy setting (protocol/config.toml.5.scd),
 	// e.g. "https://gh-proxy.org/https://github.com"; "" means none.
@@ -646,8 +648,8 @@ func (c *RemoteClient) explain(err error, url, repoURL, purpose, notFound string
 	}
 
 	var uriErr *uriFormatError
-	// An invalid github_proxy value is accepted by the configuration and
-	// fails only here.
+	// A github_proxy value that is a URI, and so valid, may still name no
+	// server.
 	if viaProxy && errors.As(err, &uriErr) {
 		return &InvalidProxyError{Message: fmt.Sprintf(
 			"The GitHub proxy set in %s's settings does not give a valid URL (%s). Set a valid one there, or clear it.",
@@ -835,13 +837,6 @@ func (c *RemoteClient) userAgent() string {
 	return UserAgent()
 }
 
-func (c *RemoteClient) httpClient() *http.Client {
-	if c.HTTP != nil {
-		return c.HTTP
-	}
-	return defaultHTTPClient
-}
-
 // objects is the cache of immutable objects the client reads from and adds
 // to.
 func (c *RemoteClient) objects() *ObjectCache {
@@ -959,7 +954,7 @@ func (c *RemoteClient) readAdvertisement(ctx context.Context, repoURL string) (r
 	// (without Git-Protocol the redirect target answers with protocol v0).
 	req.Header.Set("Git-Protocol", gitProtocolHeader)
 	req.Header.Set("User-Agent", c.userAgent())
-	resp, cancel, err := do(ctx, c.httpClient(), req, discoveryTimeout)
+	resp, cancel, err := do(ctx, c.HTTP, req, discoveryTimeout)
 	if err != nil {
 		return remoteInfo{}, err
 	}
@@ -1114,7 +1109,7 @@ func (c *RemoteClient) postCommand(ctx context.Context, remote remoteInfo, body 
 	req.Header.Set("User-Agent", c.userAgent())
 	req.Header.Set("Accept", "application/x-git-upload-pack-result")
 	req.Header.Set("Content-Type", "application/x-git-upload-pack-request")
-	resp, cancel, err := do(ctx, c.httpClient(), req, commandTimeout)
+	resp, cancel, err := do(ctx, c.HTTP, req, commandTimeout)
 	if err != nil {
 		return err
 	}
