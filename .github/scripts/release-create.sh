@@ -2,12 +2,14 @@
 set -euo pipefail
 
 # Tags the exact tested commit ($GITHUB_SHA) and creates the GitHub Release with Keep a Changelog notes.
-if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1; then
-  echo "::error::Tag $TAG already exists on origin."
+# A failed attempt of the same run may have left the tag.
+if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1; then
+  git tag "$TAG" "$GITHUB_SHA"
+  git push origin "refs/tags/$TAG"
+elif [ "$(git rev-parse "$TAG^{commit}")" != "$GITHUB_SHA" ]; then
+  echo "::error::Tag $TAG already exists on origin, on another commit."
   exit 1
 fi
-git tag "$TAG" "$GITHUB_SHA"
-git push origin "refs/tags/$TAG"
 
 if [[ "$TAG" == *-* ]]; then
   flags=(--prerelease)
