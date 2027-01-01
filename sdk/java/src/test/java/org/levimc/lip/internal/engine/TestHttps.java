@@ -18,7 +18,10 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyStore;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -29,6 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import javax.net.SocketFactory;
 import javax.net.ssl.KeyManagerFactory;
@@ -42,7 +46,7 @@ import okhttp3.OkHttpClient;
 /**
  * A loopback HTTPS server for engine tests. {@link #client} sends every host (example.com, github.com,
  * proxy.test, ...) on port 443 to it, so tests use real-looking URLs and never reach the network.
- * Paths below {@code <repo>.git/} are answered by {@code git http-backend} over {@link #gitRoot}
+ * Paths below {@code <repo>.git/} are answered by {@code git upload-pack} over {@link #gitRoot}
  * ({@code gitRoot/<host>/<path>.git}); other paths by {@link #files} and {@link #redirects}.
  */
 public final class TestHttps implements Closeable {
@@ -155,7 +159,10 @@ public final class TestHttps implements Closeable {
             } else if (file != null) {
                 respond(out, 200, "application/octet-stream", file);
             } else if (path.contains(".git/")) {
-                gitBackend(out, request[0], host, target, headers, body);
+                // A proxied URL holds the whole GitHub URL ("/gh/https://github.com/..."); its "//" is one "/" on disk.
+                int end = target.indexOf(".git/") + 4;
+                gitBackend(out, (host + target.substring(0, end)).replaceAll("/{2,}", "/"),
+                        request[0] + " " + target.substring(end + 1), "version=2".equals(headers.get("git-protocol")), body);
             } else {
                 respond(out, 404, "text/plain", new byte[0]);
             }
@@ -171,38 +178,38 @@ public final class TestHttps implements Closeable {
         out.write(body);
     }
 
-    private void gitBackend(OutputStream out, String method, String host, String target, Map<String, String> headers, byte[] body)
+    /** Answers the two requests of a fetch over git protocol version 2, as {@code git http-backend} does. */
+    private void gitBackend(OutputStream out, String repository, String request, boolean version2, byte[] body)
             throws IOException, InterruptedException {
-        int q = target.indexOf('?');
-        ProcessBuilder pb = new ProcessBuilder("git", "http-backend");
-        Map<String, String> env = pb.environment();
-        env.put("GIT_PROJECT_ROOT", gitRoot.getAbsolutePath());
-        env.put("GIT_HTTP_EXPORT_ALL", "1");
-        // A proxied URL holds the whole GitHub URL ("/gh/https://github.com/..."); git refuses "//" in a path.
-        env.put("PATH_INFO", ("/" + host + (q < 0 ? target : target.substring(0, q))).replaceAll("/{2,}", "/"));
-        env.put("QUERY_STRING", q < 0 ? "" : target.substring(q + 1));
-        env.put("REQUEST_METHOD", method);
-        env.put("REMOTE_ADDR", "127.0.0.1");
-        env.put("CONTENT_LENGTH", Integer.toString(body.length));
-        if (headers.containsKey("content-type")) env.put("CONTENT_TYPE", headers.get("content-type"));
-        if (headers.containsKey("git-protocol")) env.put("GIT_PROTOCOL", headers.get("git-protocol"));
-        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        File repo = repository(repository);
+        boolean refs = request.equals("GET info/refs?service=git-upload-pack");
+        if (repo == null || !version2 || !refs && !request.equals("POST git-upload-pack")) {
+            respond(out, repo == null ? 404 : 400, "text/plain", new byte[0]);
+            return;
+        }
+        List<String> command = new ArrayList<>(Arrays.asList(TestCommands.program("git"), "upload-pack", "--stateless-rpc"));
+        if (refs) command.add("--advertise-refs");
+        command.add(repo.getPath());
+        ProcessBuilder pb = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT);
+        pb.environment().put("GIT_PROTOCOL", "version=2");
         Process p = pb.start();
         try (OutputStream stdin = p.getOutputStream()) {
             stdin.write(body);
         }
-        byte[] cgi = Archive.readAll(p.getInputStream());
+        byte[] answer = Archive.readAll(p.getInputStream());
         p.waitFor(60, TimeUnit.SECONDS);
-        int end = 0;
-        while (end + 1 < cgi.length && !(cgi[end] == '\n' && (cgi[end + 1] == '\n' || cgi[end + 1] == '\r'))) end++;
-        int bodyAt = cgi[end + 1] == '\n' ? end + 2 : end + 3;
-        int status = 200;
-        String type = "application/octet-stream";
-        for (String h : new String(cgi, 0, end, StandardCharsets.ISO_8859_1).split("\r?\n")) {
-            if (h.toLowerCase(Locale.ROOT).startsWith("status:")) status = Integer.parseInt(h.substring(7).trim().split(" ")[0]);
-            if (h.toLowerCase(Locale.ROOT).startsWith("content-type:")) type = h.substring(13).trim();
+        respond(out, 200, "application/x-git-upload-pack-" + (refs ? "advertisement" : "result"), answer);
+    }
+
+    /** The repository below {@link #gitRoot} whose path relative to it is {@code path}; null when there is none. */
+    private File repository(String path) throws IOException {
+        Path root = gitRoot.toPath();
+        if (!Files.isDirectory(root)) return null;
+        try (Stream<Path> all = Files.walk(root)) {
+            return all.filter(p -> p.toString().endsWith(".git"))
+                    .filter(p -> root.relativize(p).toString().replace(File.separatorChar, '/').equals(path))
+                    .map(Path::toFile).findFirst().orElse(null);
         }
-        respond(out, status, type, Arrays.copyOfRange(cgi, bodyAt, cgi.length));
     }
 
     private static String line(InputStream in) throws IOException {
@@ -217,7 +224,7 @@ public final class TestHttps implements Closeable {
     /** Runs git in {@code dir}; returns its trimmed standard output. */
     public static String git(File dir, String... args) throws Exception {
         String[] cmd = new String[args.length + 9];
-        System.arraycopy(new String[] {"git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+        System.arraycopy(new String[] {TestCommands.program("git"), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
                 "-c", "tag.gpgsign=false"}, 0, cmd, 0, 9);
         System.arraycopy(args, 0, cmd, 9, args.length);
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir).redirectErrorStream(true);
@@ -262,7 +269,7 @@ public final class TestHttps implements Closeable {
         for (int i = 0; i < pathContent.length; i += 2) {
             File f = new File(work, pathContent[i]);
             f.getParentFile().mkdirs();
-            java.nio.file.Files.write(f.toPath(), pathContent[i + 1].getBytes(StandardCharsets.UTF_8));
+            Files.write(f.toPath(), pathContent[i + 1].getBytes(StandardCharsets.UTF_8));
         }
         git(work, "add", "-A");
         git(work, "commit", "-q", "--allow-empty", "-m", "c");
@@ -280,7 +287,7 @@ public final class TestHttps implements Closeable {
     /** Whether git is installed. */
     public static boolean hasGit() {
         try {
-            return new ProcessBuilder("git", "--version").start().waitFor() == 0;
+            return new ProcessBuilder(TestCommands.program("git"), "--version").start().waitFor() == 0;
         } catch (IOException | InterruptedException e) {
             return false;
         }

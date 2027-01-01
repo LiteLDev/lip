@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import org.levimc.lip.internal.engine.TestCommands;
 
 /**
  * The workspace lock against other processes (lip-workspace(7), "Workspace lock"; REQ-WKS-007, INV-WKS-003). The
@@ -103,7 +104,7 @@ public class WorkspaceLockTest {
     private String startOther() throws Exception {
         String lock = new File(w.ws, ".lip/lock").getPath();
         ProcessBuilder command = kind.equals("lip") && !WINDOWS
-                ? new ProcessBuilder("python3", "-c", NATIVE, lock)
+                ? new ProcessBuilder(TestCommands.program("python3"), "-c", NATIVE, lock)
                 : new ProcessBuilder(new File(System.getProperty("java.home"), "bin/java").getPath(), "-cp",
                         System.getProperty("java.class.path"), WorkspaceLockTest.class.getName(), lock);
         other = command.redirectError(ProcessBuilder.Redirect.INHERIT).start();

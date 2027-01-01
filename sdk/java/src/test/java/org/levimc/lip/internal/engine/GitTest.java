@@ -104,7 +104,7 @@ public class GitTest {
         File work = new File(tmp.getRoot(), "server/work/" + REPO);
         String blobA = TestHttps.git(work, "rev-parse", "HEAD:a.txt");
         for (String option : new String[] {"--delta-base-offset", "--no-reuse-delta"}) {
-            Process p = new ProcessBuilder("git", "pack-objects", "--stdout", "--revs", option).directory(work).start();
+            Process p = new ProcessBuilder(TestCommands.program("git"), "pack-objects", "--stdout", "--revs", option).directory(work).start();
             try (OutputStream in = p.getOutputStream()) {
                 in.write((commit + "\n").getBytes(StandardCharsets.US_ASCII));
             }

@@ -445,7 +445,7 @@ public class EngineTest {
         try (Journal j = Journal.lock(ws)) {
             failure(PackageException.Kind.WORKSPACE_LOCKED, () -> install(local("l", "example.com/p/l", "1.0.0", "")));
             // the refused attempt must not release the process's fcntl lock: another process still cannot take it
-            Process p = new ProcessBuilder("python3", "-c", "import fcntl,sys; fcntl.lockf(open(sys.argv[1], 'w'), "
+            Process p = new ProcessBuilder(TestCommands.program("python3"), "-c", "import fcntl,sys; fcntl.lockf(open(sys.argv[1], 'w'), "
                     + "fcntl.LOCK_EX | fcntl.LOCK_NB)", new File(ws, ".lip/lock").getPath()).start();
             assumeTrue(p.waitFor() != 127);
             assertTrue(p.exitValue() != 0);

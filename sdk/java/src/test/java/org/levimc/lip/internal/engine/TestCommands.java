@@ -31,9 +31,20 @@ public final class TestCommands implements CommandRunner {
         }
     }
 
+    /** The absolute path of a program of {@code PATH}, so that no test runs one of its working directory. */
+    public static String program(String name) throws IOException {
+        for (String dir : System.getenv().getOrDefault("PATH", System.getenv().getOrDefault("Path", "")).split(File.pathSeparator)) {
+            for (String file : new String[] {name, name + ".exe"}) {
+                File program = new File(dir, file);
+                if (program.isAbsolute() && program.isFile() && program.canExecute()) return program.getPath();
+            }
+        }
+        throw new IOException("there is no " + name + " in PATH");
+    }
+
     private static int runSh(File dir, String command, Map<String, String> env, Consumer<String> output, Cancel cancel)
             throws IOException {
-        ProcessBuilder b = new ProcessBuilder("sh", "-c", command).directory(dir);
+        ProcessBuilder b = new ProcessBuilder(program("sh"), "-c", command, "sh").directory(dir);
         b.environment().putAll(env);
         Process p;
         try {
