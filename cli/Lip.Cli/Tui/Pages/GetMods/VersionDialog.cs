@@ -2,7 +2,6 @@ using Lip.Cli.Host;
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
@@ -81,14 +80,14 @@ public sealed class VersionDialog : Dialog {
   private static bool SetsUp(DetailVersion version, string variant) =>
       Catalog.OfferedVariants(version, "server", "").Contains(variant)
       && (version.Variants.Count == 0
-          || (version.Variants.TryGetValue(variant, out IReadOnlyList<Entry>? entries)
+          || (version.Variants.TryGetValue(variant, out IReadOnlyList<CatalogEntry>? entries)
               && entries.Any(e => e.Side == "server"
                   && (e.Platform.Length == 0 || e.Platform == GameSetup.ServerPlatform)
                   && e.Deps.Keys.Any(GameSetup.IsGameId))));
 
   private static bool NeedsLoader(Detail detail, string variant) =>
       detail.Versions.Any(v =>
-          v.Variants.TryGetValue(variant, out IReadOnlyList<Entry>? entries)
+          v.Variants.TryGetValue(variant, out IReadOnlyList<CatalogEntry>? entries)
           && entries.Any(e => e.Side == "server"
               && e.Deps.Keys.Any(GameSetup.IsLoaderRepository)));
 
@@ -242,7 +241,7 @@ public sealed class VersionDialog : Dialog {
   private void Refresh() {
     IReadOnlyList<DetailVersion> versions = MatchingVersions(_variant);
     _list.Items = [.. versions.Select(version => new Row(version)), new Row(null)];
-    DetailVersion? latest = versions.FirstOrDefault(v => Versions.IsStable(v.Version))
+    DetailVersion? latest = versions.FirstOrDefault(v => LipClient.IsStable(v.Version))
         ?? versions.FirstOrDefault();
     _list.Selected = latest is null ? 0 : versions.ToList().IndexOf(latest);
   }
@@ -253,7 +252,7 @@ public sealed class VersionDialog : Dialog {
           : new StyledLine()
               .Add(Cells.Pad(version.Version, 22) + " ")
               .Add(Cells.Pad(Cells.Date(ModDetails.ParseTimestamp(version.Released)), 12), Theme.Muted)
-              .Add(Versions.IsPrerelease(version.Version) ? GetModsText.Prerelease : "", Theme.Warning);
+              .Add(LipClient.IsPrerelease(version.Version) ? GetModsText.Prerelease : "", Theme.Warning);
 
   private void Custom() {
     AppContext context = Context;

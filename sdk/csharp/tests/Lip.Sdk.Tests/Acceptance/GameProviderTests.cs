@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 using Semver;
 
 namespace Lip.Sdk.Tests.Acceptance;
@@ -39,7 +39,7 @@ public sealed class GameProviderTests : IDisposable {
   }
 
   private Task<OperationResult> Setup(bool dryRun = false) => _ws.Client.Setup(
-      new SetupRequest(SemVersion.Parse("1.21.0"), GameBuild.Windows, Loader: false),
+      new McmodSetupRequest(SemVersion.Parse("1.21.0"), GameBuild.Windows, Loader: false),
       dryRun,
       cancellationToken: TestContext.Current.CancellationToken,
       acceptEula: true);

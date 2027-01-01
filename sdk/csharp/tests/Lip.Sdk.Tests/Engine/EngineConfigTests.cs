@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
+using Lip.Sdk.Internal.Engine;
+using Lip.Sdk.Internal.Sources;
 
 namespace Lip.Sdk.Tests.Engine;
 
-/// The configuration of an operation (protocol/lip-sdk.3.scd, "engine").
+/// The configuration that a host gives to a LipClient (protocol/lip-sdk.3.scd, "Host").
 public sealed class EngineConfigTests : IDisposable {
   private readonly string _root = Directory.CreateTempSubdirectory("lip-engine-config-").FullName;
   private readonly string _package = Directory.CreateTempSubdirectory("lip-hooked-").FullName;
@@ -48,20 +48,6 @@ public sealed class EngineConfigTests : IDisposable {
     }
   }
 
-  private sealed class Env(string root, Refusing network, string timeZone = "UTC") : IEnvironment {
-    public string AppName => "test";
-    public string UserAgent => "test";
-    public string Platform => "win-x64";
-    public string CacheDir => Path.Join(root, "cache");
-    public string DataDir => Path.Join(root, "data");
-    public string StateDir => Path.Join(root, "state");
-    public string TimeZone => timeZone;
-    public IReadOnlyList<string> Locales => [];
-    public HttpMessageHandler Transport => network;
-    public Uri? ProxyFor(Uri url) => null;
-    public string? GetEnv(string name) => null;
-  }
-
   private sealed class Commands : ICommandRunner {
     public List<string> Run { get; } = [];
 
@@ -73,7 +59,14 @@ public sealed class EngineConfigTests : IDisposable {
     }
   }
 
-  // REQ-CFG-005, INV-SDK-001: the proxy of the GitHub requests of an operation.
+  private static HostConfig? ConfigOf(JsonElement test) =>
+      test.GetProperty("config") is { ValueKind: JsonValueKind.Object } config
+          ? new HostConfig(
+              config.GetProperty("githubProxy").GetString()!,
+              config.GetProperty("ignoreScripts").GetBoolean())
+          : null;
+
+  // REQ-CFG-005, REQ-CFG-008, INV-SDK-001: the shared cases of the GitHub proxy.
   [Fact]
   public async Task GithubProxy_SharedCases() {
     using JsonDocument fixture = Conformance.Json("config", "cases.json");
@@ -81,90 +74,61 @@ public sealed class EngineConfigTests : IDisposable {
     int count = 0;
     foreach (JsonElement test in fixture.RootElement.GetProperty("githubProxy").EnumerateArray()) {
       count++;
+      string description = test.GetProperty("description").GetString()!;
       Refusing network = new();
-      string? stored = Conformance.StringOrNull(test, "stored");
-      MemoryConfig? provider = test.GetProperty("provider").GetBoolean() ? new MemoryConfig() : null;
-      if (stored is not null) {
-        provider!.User["github_proxy"] = stored;
+      Host host = new(
+          new HostEnvironment("test", "test", Path.Join(_root, $"{count}", "cache"), network),
+          new HostProfile("client", "win-x64"),
+          ConfigOf(test));
+      if (test.TryGetProperty("error", out JsonElement error)) {
+        Assert.Equal(
+            error.GetString(), Assert.Throws<LipException>(() => new LipClient(host)).Code);
+        continue;
       }
 
-      Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
-          _root,
-          new EngineOptions("client", "win-x64", Conformance.StringOrNull(test, "option")),
-          new HostServices(
-              new Env(Path.Join(_root, $"{count}"), network, test.GetProperty("timeZone").GetString()!),
-              ConfigProvider: provider));
-      await Assert.ThrowsAnyAsync<Exception>(
-          () => engine.PlanAsync(["github.com/example/proxied@1.0.0"], update: false, Token));
-      if (network.Hosts.FirstOrDefault() != test.GetProperty("host").GetString()) {
-        failures.Add($"{test.GetProperty("description").GetString()}: asked"
-            + $" {string.Join(", ", network.Hosts)}");
+      string expected = test.GetProperty("host").GetString()!;
+      LipClient lip = new(host);
+      foreach (Func<Task> request in (Func<Task>[])[
+          () => lip.PlanAsync(
+              _root, ["github.com/example/proxied@1.0.0"], update: false, Token),
+          () => lip.ListRefsAsync(
+              new Uri("https://github.com/example/proxied.git"), ["refs/tags/"], Token),
+      ]) {
+        network.Hosts.Clear();
+        await Assert.ThrowsAnyAsync<Exception>(request);
+        if (network.Hosts.FirstOrDefault() != expected) {
+          failures.Add($"{description}: asked {string.Join(", ", network.Hosts)}");
+        }
       }
     }
 
-    Conformance.AssertNone(failures, count, 9);
+    Conformance.AssertNone(failures, count, 6);
   }
 
-  // REQ-CFG-005: an open engine reads the configuration for each operation.
+  // REQ-CFG-006, INV-SDK-001: the shared cases of turning off the hook commands.
   [Fact]
-  public async Task GithubProxy_ChangedBetweenOperations() {
-    Refusing network = new();
-    MemoryConfig provider = new();
-    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
-        _root, new EngineOptions("client", "win-x64"),
-        new HostServices(new Env(_root, network), ConfigProvider: provider));
-    foreach (string proxy in (string[])["first.example", "second.example", "third.example"]) {
-      provider.User["github_proxy"] = $"https://{proxy}/";
-      network.Hosts.Clear();
-      await Assert.ThrowsAnyAsync<Exception>(() => engine.InstallAsync(
-          ["github.com/example/changed@1.0.0"], new OperationOptions(DryRun: true), Token));
-      Assert.Equal(proxy, network.Hosts.FirstOrDefault());
-    }
-  }
+  public async Task IgnoreScripts_SharedCases() {
+    using JsonDocument fixture = Conformance.Json("config", "cases.json");
+    int count = 0;
+    foreach (JsonElement test in fixture.RootElement.GetProperty("ignoreScripts").EnumerateArray()) {
+      string root = Path.Join(_root, $"{count++}");
+      Commands commands = new();
+      LipClient lip = new(new Host(
+          TestEnvironment.Instance,
+          HostProfile.Server,
+          ConfigOf(test),
+          GameProvider: new WorkspaceOperationTests.InstalledGame(),
+          CommandRunner: commands));
+      OperationOptions options = new(IgnoreScripts: test.GetProperty("option").GetBoolean());
 
-  // REQ-CFG-006: run_hooks = false runs no hook command, for each operation anew.
-  [Fact]
-  public async Task RunHooks_TurnedOff_RunsNoCommand() {
-    Commands commands = new();
-    MemoryConfig provider = new() { User = { ["run_hooks"] = "false" } };
-    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
-        _root, new EngineOptions("server", "win-x64"),
-        new HostServices(
-            TestEnvironment.Instance,
-            GameProvider: new EngineFactoryTests.InstalledGame(),
-            CommandRunner: commands,
-            ConfigProvider: provider));
+      await lip.InstallAsync(root, [_package], options, Token);
+      Assert.True(File.Exists(Path.Join(root, "data")));
+      await lip.UninstallAsync(root, ["example.com/hooked"], options, Token);
 
-    await engine.InstallAsync([_package], new OperationOptions(), Token);
-    Assert.True(File.Exists(Path.Join(_root, "data")));
-    await engine.UninstallAsync(["example.com/hooked"], new OperationOptions(), Token);
-    Assert.Empty(commands.Run);
-
-    provider.User["run_hooks"] = "true";
-    await engine.InstallAsync([_package], new OperationOptions(), Token);
-    Assert.Equal(["installed"], commands.Run);
-  }
-
-  // REQ-CFG-007: an operation whose configuration cannot be read changes nothing.
-  [Fact]
-  public async Task UnreadableConfiguration_ChangesNothing() {
-    MemoryConfig provider = new() { Failure = new LipException("ERR_HOST_CONFIG", "no settings") };
-    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
-        _root, new EngineOptions("server", "win-x64"),
-        new HostServices(
-            TestEnvironment.Instance, CommandRunner: new Commands(), ConfigProvider: provider));
-    SetupRequest setup = new(null, "", Loader: false, null, []);
-    foreach (Func<Task> operation in (Func<Task>[])[
-        () => engine.PlanAsync([_package], update: false, Token),
-        () => engine.PlanSetupAsync(setup, Token),
-        () => engine.InstallAsync([_package], new OperationOptions(), Token),
-        () => engine.UpdateAsync([], new OperationOptions(), Token),
-        () => engine.UninstallAsync(["example.com/hooked"], new OperationOptions(), Token),
-        () => engine.SetupAsync(setup, new OperationOptions(), Token),
-    ]) {
-      Assert.Same(provider.Failure, await Assert.ThrowsAsync<LipException>(operation));
+      Assert.Equal(
+          test.GetProperty("run").GetBoolean() ? ["installed", "removed"] : [], commands.Run);
     }
 
-    Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    Assert.Equal(4, count);
   }
 }

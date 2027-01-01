@@ -12,7 +12,7 @@ namespace Lip.Cli.Internal;
 /// Thrown when a TOML file is not a TOML document that represents a JSON value
 /// (protocol/lip-protocol.7.scd, "TOML file").
 internal class TomlFormatException(string message, Exception? inner = null)
-    : Lip.Sdk.LipException(Lip.Sdk.ErrorCodes.TomlParse, message, inner);
+    : LipException(ErrorCodes.TomlParse, message, inner);
 
 /// TOML files (protocol/lip-protocol.7.scd, "TOML file"): a TOML document in UTF-8, read as the JSON value
 /// it represents, so that the code reading lip.toml and config.toml works on JSON values.

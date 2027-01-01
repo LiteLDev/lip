@@ -1,10 +1,10 @@
 using System.IO.Abstractions;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 using Semver;
 

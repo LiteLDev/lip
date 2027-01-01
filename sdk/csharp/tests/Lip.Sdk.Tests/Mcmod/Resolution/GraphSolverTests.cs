@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Resolution;
 using Moq;
 using Semver;
 
@@ -925,8 +925,8 @@ internal static class TestCandidates {
       new Mock<IArchiveProvider>(MockBehavior.Strict).Object;
 
   /// The files of every archive, which the solver never reads.
-  private static readonly Lip.Sdk.Sources.ISource s_archiveSource =
-      Mock.Of<Lip.Sdk.Sources.ISource>(MockBehavior.Strict);
+  private static readonly Lip.Sdk.Internal.Sources.ISource s_archiveSource =
+      Mock.Of<Lip.Sdk.Internal.Sources.ISource>(MockBehavior.Strict);
 
   /// A candidate of the package id[#variant]@version resolved for source (by default the
   /// package id with the variant), in the git archive of a commit named after its source and
@@ -972,7 +972,7 @@ internal static class TestCandidates {
           downloads?.Add(urls[0]);
           return unavailable
               ? throw new ArchiveUnavailableException($"404 {urls[0]}")
-              : Task.FromResult<Lip.Sdk.Sources.ISource>(new ZipSource(mcmod!));
+              : Task.FromResult<Lip.Sdk.Internal.Sources.ISource>(new ZipSource(mcmod!));
         });
 
     return Candidate.Create(

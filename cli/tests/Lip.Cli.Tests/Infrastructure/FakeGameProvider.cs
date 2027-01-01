@@ -1,14 +1,12 @@
 using System.IO.Abstractions;
 using Lip.Cli.Host;
-using Lip.Sdk.Host;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
+using Lip.Sdk.Internal.Storage;
+using Lip.Sdk.Internal.Versions;
 
-using GameVersion = Lip.Sdk.Versions.GameVersion;
 
 namespace Lip.Cli.Tests.Infrastructure;
 
-/// A host that installs the game of the tests (Lip.Sdk.Host.IGameProvider) without the network:
+/// A host that installs the game of the tests (Lip.Sdk.IGameProvider) without the network:
 /// installing a version writes bedrock_server.exe (or bedrock_server for the build hint linux)
 /// and server.properties into the workspace; until it installs one, the game installed in a
 /// workspace is the one its state file records.
@@ -29,14 +27,14 @@ public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
       }
     }
 
-    if (!fileSystem.File.Exists(fileSystem.Path.Join(workspace, PackageFile.StateFileName))) {
+    if (!fileSystem.File.Exists(fileSystem.Path.Join(workspace, LipClient.StateFileName))) {
       return Task.FromResult<GameVersion?>(null);
     }
 
-    using (Lip.Sdk.Infrastructure.SdkTestHooks.Use(fileSystem))
+    using (Lip.Sdk.Internal.Infrastructure.SdkTestHooks.Use(fileSystem))
     using (Lip.Cli.Internal.CliFileSystem.Use(fileSystem)) {
-      StateFile? state = PackageFile.ReadState(workspace);
-      if (state?.Game is { } record && Versions.ParseGame(record.Build) is { } parsed) {
+      StateFile? state = LipClient.ReadState(workspace);
+      if (state?.Game is { } record && LipClient.ParseGameVersion(record.Build) is { } parsed) {
         return Task.FromResult<GameVersion?>(parsed with { BuildHint = record.BuildHint });
       }
     }
@@ -68,7 +66,7 @@ public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
       _installed[workspace] = version;
     }
 
-    progress.Progress(new Lip.Sdk.Host.Progress(
+    progress.Progress(new Lip.Sdk.Progress(
         "game", ProgressStage.Place, GameSetup.MinecraftId, ProgressUnit.Packages, 1, 1, Done: true));
     return Task.CompletedTask;
   }

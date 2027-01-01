@@ -5,7 +5,7 @@ namespace Lip.Sdk.Tests.Json;
 
 public class UrlListJsonConverterTests {
   private static readonly JsonSerializerOptions _options = new() {
-    Converters = { new Sdk.Json.UrlListJsonConverter() }
+    Converters = { new Sdk.Internal.Json.UrlListJsonConverter() }
   };
 
   [Fact]

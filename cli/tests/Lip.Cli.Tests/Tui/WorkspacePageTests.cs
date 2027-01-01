@@ -12,11 +12,9 @@ using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Config;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Services;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Services;
 using Moq;
 using GameSetup = Lip.Cli.Host.GameSetup;
 using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
@@ -191,7 +189,7 @@ public sealed class WorkspacePageTests {
         Path.Join(Root, "server.properties"),
         new MockFileData("level-name=Survival\ngamemode=creative\nserver-port=19140\n"));
     await TuiHarness.OpenConfig(fs, Root)
-        .SetAsync(Scope.Workspace, Config.Restart, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
+        .SetAsync(Scope.Workspace, ConfigKeys.Restart, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
     using TuiHarness tui = Start(fs: fs);
 
     await tui.WaitFor("LeviLamina 1.1.0");
@@ -510,7 +508,7 @@ public sealed class WorkspacePageTests {
     tui.Snapshot("workspace-github-direct");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(WorkspaceText.GithubDirectSaved);
-    Assert.Equal("", await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Equal("", await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
 
     // The list, the information, and the rows of a workspace that is missing.
     await tui.WaitFor(WorkspacesText.Missing);
@@ -562,7 +560,7 @@ public sealed class WorkspacePageTests {
   public async Task Github_WithAConfiguredProxy_IsNotChecked(string proxy) {
     MockFileSystem fs = Files();
     await TuiHarness.OpenConfig(fs, Root)
-        .SetAsync(Scope.User, Config.GithubProxy, proxy, TestContext.Current.CancellationToken);
+        .SetAsync(Scope.User, ConfigKeys.GithubProxy, proxy, TestContext.Current.CancellationToken);
     Probe probe = new(503);
     using TuiHarness tui = Start(probe: probe, fs: fs);
     await tui.WaitFor("● " + Root);
@@ -585,7 +583,7 @@ public sealed class WorkspacePageTests {
     tui.Press(ConsoleKey.Enter);
 
     await tui.WaitFor($"page Settings, request {PageRequest.GithubProxy}");
-    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
   }
 
   [Fact]
@@ -599,7 +597,7 @@ public sealed class WorkspacePageTests {
     Assert.Contains(WorkspaceText.GithubProxy, tui.Screen);
     Assert.Contains(CommonText.ConnectDirectly, tui.Screen);
     Assert.Contains(CommonText.Later, tui.Screen);
-    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
 
     // ↑ from the first answer goes round to the last one, "later".
     tui.Press(ConsoleKey.UpArrow);
@@ -609,7 +607,7 @@ public sealed class WorkspacePageTests {
     await Ticks(tui);
 
     Assert.DoesNotContain(WorkspaceText.GithubTitle, tui.Screen);
-    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
     Assert.Equal(1, Volatile.Read(ref probe.Requests));
     Assert.Equal(PageId.Workspace, await tui.Invoke(() => tui.Context.CurrentPage));
   }
@@ -623,7 +621,7 @@ public sealed class WorkspacePageTests {
     await tui.WaitUntilGone(WorkspaceText.GithubTitle);
     await Ticks(tui);
 
-    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
     Assert.True(await tui.Invoke(() => tui.Context.ContentFocused));
     Assert.Contains("● " + Root, tui.Screen);
   }
@@ -638,7 +636,7 @@ public sealed class WorkspacePageTests {
     tui.Press(ConsoleKey.Enter);
 
     await tui.WaitFor(WorkspaceText.GithubDirectSaved);
-    Assert.Equal("", await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Equal("", await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
     Assert.DoesNotContain(WorkspaceText.GithubTitle, tui.Screen);
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
   }
@@ -654,7 +652,7 @@ public sealed class WorkspacePageTests {
     await tui.WaitFor($"page Settings, request {PageRequest.GithubProxy}");
     await Ticks(tui);
     Assert.DoesNotContain(WorkspaceText.GithubTitle, tui.Screen);
-    Assert.Null(await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
   }
 
   [Fact]
@@ -909,15 +907,15 @@ internal sealed class Modpacks {
 
   /// A client of the workspace, which the interface makes.
   public LipWorkspace Client(IUserInteraction interaction, Func<Stream> hookOutput, string workspace) {
-    Mock<Lip.Sdk.Infrastructure.IFileDownloader> downloader = new();
+    Mock<Lip.Sdk.Internal.Infrastructure.IFileDownloader> downloader = new();
     downloader
         .Setup(d => d.DownloadFile(
             It.IsAny<Flurl.Url>(), It.IsAny<System.IO.Abstractions.IFileInfo>(),
             It.IsAny<Action<Flurl.Url>?>()))
         .Returns<Flurl.Url, System.IO.Abstractions.IFileInfo, Action<Flurl.Url>?>(Download);
-    CacheService cache = new(Fs, new Lip.Sdk.Infrastructure.SilentUserInteraction());
+    CacheService cache = new(Fs, new Lip.Sdk.Internal.Infrastructure.SilentUserInteraction());
     ArchiveProvider archives = new(
-        Mock.Of<Lip.Sdk.Git.IGitRemoteClient>(), cache, Fs, downloader.Object);
+        Mock.Of<Lip.Sdk.Internal.Git.IGitRemoteClient>(), cache, Fs, downloader.Object);
     return TuiHarness.CreateWorkspace(
         Fs,
         interaction,
@@ -1006,7 +1004,7 @@ internal sealed class Modpacks {
     public Task<ArchiveHandle> OpenCommit(string spec, string commit) =>
         inner.OpenCommit(spec, commit);
 
-    public Task<Lip.Sdk.Sources.ISource> OpenAsset(IReadOnlyList<string> urls) =>
+    public Task<Lip.Sdk.Internal.Sources.ISource> OpenAsset(IReadOnlyList<string> urls) =>
         inner.OpenAsset(urls);
 
     public Task Forget(string url) => inner.Forget(url);

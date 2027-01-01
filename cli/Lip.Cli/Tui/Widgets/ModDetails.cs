@@ -5,7 +5,7 @@ using Lip.Cli.Tui.Pages.GetMods;
 
 namespace Lip.Cli.Tui.Widgets;
 
-/// The details of a mod of the catalogue (Lip.Sdk.Catalog.Package & Detail).
+/// The details of a mod of the catalogue (Package and Detail).
 public sealed class ModDetails {
   private Package? _mod;
   private Detail? _detail;

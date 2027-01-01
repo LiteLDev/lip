@@ -5,7 +5,6 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Tests.Tui;
 

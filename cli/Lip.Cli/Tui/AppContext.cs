@@ -7,7 +7,6 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Engine;
 using Semver;
 
 namespace Lip.Cli.Tui;

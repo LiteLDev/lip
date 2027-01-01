@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Config;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;

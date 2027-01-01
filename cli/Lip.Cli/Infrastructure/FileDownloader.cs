@@ -10,13 +10,11 @@ using System.Text.Json;
 using Flurl;
 using Lip.Cli.Host;
 using Lip.Cli.Internal;
-using Lip.Sdk.Config;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Infrastructure;
 
 /// Host-local HTTP file downloader for CLI-only downloads (BDS server zip, Wine/VC++ runtime,
-/// self-update archives), routing through IEnvironment.Transport and Config.Rewrite.
+/// self-update archives), routing through HostEnvironment.Transport and Config.Rewrite.
 public interface IFileDownloader {
   Task DownloadFile(Url url, IFileInfo destination, Action<Url>? validate = null);
 
@@ -45,7 +43,7 @@ internal interface ICachedFileDownloader {
 public sealed class FileDownloader(
     IUserInteraction userInteraction,
     string? githubProxy = null,
-    IEnvironment? environment = null) : IFileDownloader, ICachedFileDownloader {
+    HostEnvironment? environment = null) : IFileDownloader, ICachedFileDownloader {
   private const long SegmentedFrom = 8 << 20;
   private const int Segments = 8;
   private const int BufferSize = 81920;
@@ -54,7 +52,7 @@ public sealed class FileDownloader(
 
   private readonly IUserInteraction _ui = userInteraction;
   private readonly string _githubProxy = githubProxy ?? "";
-  private readonly IEnvironment _env = environment ?? Invocation.Current.Environment;
+  private readonly HostEnvironment _env = environment ?? Invocation.Current.Environment.ForSdk;
 
   public async Task DownloadFile(Url url, IFileInfo destination, Action<Url>? validate = null) {
     await FromFirstAddress(url, direct: false, async address => {
@@ -214,7 +212,7 @@ public sealed class FileDownloader(
   private async Task<T> FromFirstAddress<T>(Url url, bool direct, Func<Url, Task<T>> attempt) {
     Uri? rewritten = !direct && _githubProxy.Length > 0
         && Uri.TryCreate(url.ToString(), UriKind.Absolute, out Uri? original)
-        ? Config.Rewrite(_githubProxy, original)
+        ? LipClient.RewriteGithubUrl(_githubProxy, original)
         : null;
     if (rewritten is null) {
       return await attempt(url);

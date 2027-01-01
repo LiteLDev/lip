@@ -6,9 +6,6 @@ using System.Text.RegularExpressions;
 using Lip.Cli.Internal;
 using Lip.Cli.Modules.ModConfig;
 using Lip.Cli.Modules.ServerFiles;
-using Lip.Sdk;
-using Lip.Sdk.Host;
-using Lip.Sdk.Ids;
 using Semver;
 
 namespace Lip.Cli.Host;
@@ -107,7 +104,7 @@ internal sealed partial class CliAssetHandler(
     List<string> owned = [.. request.Installed.SelectMany(p => p.Files)];
     HashSet<string> ownedDirectories = ServerFileRecord.DirectoriesOf(owned);
     HashSet<string> identities = new(
-        request.Installed.Select(p => Ids.PackageKey(p.Identity)), StringComparer.Ordinal);
+        request.Installed.Select(p => LipClient.PackageKey(p.Identity)), StringComparer.Ordinal);
     List<AdoptedContent> adopted = [];
     Func<string, bool>? holdsServerFiles = null;
 
@@ -127,7 +124,7 @@ internal sealed partial class CliAssetHandler(
       string full = Full(root, directory);
       using DirectoryArchiveReader reader = new(_fs, full, topLevelOnly: true);
       if (await ContentSniffer.ReadAsync(reader, mod, "mcmod", cancellationToken) is { } content
-          && identities.Add(Ids.PackageKey(content.Id))) {
+          && identities.Add(LipClient.PackageKey(content.Id))) {
         byte[] manifest = ContentSniffer.BuildManifest(
             content.Id, content.Version, "mcmod", content.ContentFileName,
             request.Side, request.Platform);
@@ -164,7 +161,7 @@ internal sealed partial class CliAssetHandler(
       string full = Full(root, directories[0]);
       using DirectoryArchiveReader reader = RootReader(full, ManifestFileName);
       if (await ContentSniffer.ReadAsync(reader, name, "mcpack", cancellationToken) is { } content
-          && identities.Add(Ids.PackageKey(content.Id))) {
+          && identities.Add(LipClient.PackageKey(content.Id))) {
         byte[] manifest = ContentSniffer.BuildManifest(
             content.Id, content.Version, "mcpack", content.ContentFileName,
             request.Side, request.Platform);
@@ -187,7 +184,7 @@ internal sealed partial class CliAssetHandler(
       string full = Full(root, directory);
       using DirectoryArchiveReader reader = RootReader(full, LevelDat);
       if (await ContentSniffer.ReadAsync(reader, world, "mcworld", cancellationToken) is { } content
-          && identities.Add(Ids.PackageKey(content.Id))) {
+          && identities.Add(LipClient.PackageKey(content.Id))) {
         byte[] manifest = ContentSniffer.BuildManifest(
             content.Id, content.Version, "mcworld", content.ContentFileName,
             request.Side, request.Platform);

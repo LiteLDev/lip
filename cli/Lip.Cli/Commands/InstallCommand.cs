@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Engine;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
@@ -45,14 +44,15 @@ public class InstallCommand(LipWorkspace workspace, IUserInteraction userInterac
     LipClients.UseOptions(
         _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula, settings.DryRun);
-    Engine engine = _workspace.OpenEngine();
+    LipClient lip = await _workspace.ConfiguredLipAsync(cancellationToken);
     if (!settings.DryRun) {
       await LipClients.ConfirmLeftOutForPlanAsync(
-          _workspace, engine, settings.Packages, update: false, cancellationToken);
+          _workspace, lip, settings.Packages, update: false, cancellationToken);
     }
 
     using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
-    await engine.InstallAsync(
+    await lip.InstallAsync(
+        _workspace.WorkspaceRoot,
         settings.Packages,
         new OperationOptions(settings.DryRun, settings.NoHooks),
         cancellationToken);

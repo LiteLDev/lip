@@ -1,7 +1,7 @@
 using System.Text;
 using Flurl;
 using Flurl.Http.Testing;
-using Lip.Sdk.Git;
+using Lip.Sdk.Internal.Git;
 
 namespace Lip.Sdk.Tests.Git;
 
@@ -230,7 +230,7 @@ public class GitRemoteClientTests {
 
     Assert.Equal(status, (int)ex.StatusCode!);
     httpTest.ShouldHaveCalled($"{RepoUrl}/git-upload-pack")
-        .Times(1 + Lip.Sdk.Infrastructure.HttpRetry.MaxRetries);
+        .Times(1 + Lip.Sdk.Internal.Infrastructure.HttpRetry.MaxRetries);
     httpTest.ShouldNotHaveCalled($"{RepoUrl}/info/refs*");
   }
 

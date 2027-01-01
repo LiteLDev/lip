@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using Lip.Cli.Host;
 using Lip.Cli.Tests.Tui.Screenshots;
 using Lip.Cli.Tui.I18n;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Xunit.v3;
 
 [assembly: AssemblyFixture(typeof(ShotRun))]

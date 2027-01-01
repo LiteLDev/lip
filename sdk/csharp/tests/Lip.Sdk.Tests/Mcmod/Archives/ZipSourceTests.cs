@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 
 namespace Lip.Sdk.Tests.Mcmod.Archives;
 

@@ -3,9 +3,6 @@ using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Modules.Modpack;
-using Lip.Sdk;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
@@ -45,9 +42,9 @@ public class PkgExportCommand(LipWorkspace workspace, IUserInteraction userInter
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
     string root = _workspace.WorkspaceRoot;
-    StateFile? state = PackageFile.ReadState(root);
+    StateFile? state = LipClient.ReadState(root);
     if (state?.Game is not { } recordedGame
-        || Versions.ParseGame(recordedGame.Build) is not { } game) {
+        || LipClient.ParseGameVersion(recordedGame.Build) is not { } game) {
       throw new LipException(
           ErrorCodes.PkgGameVersionUnsupported,
           "This workspace has no game installed by lip, so a modpack of it cannot name the game"

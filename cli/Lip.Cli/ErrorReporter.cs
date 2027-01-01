@@ -9,7 +9,6 @@ using System.Text.RegularExpressions;
 using Flurl.Http;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using Lip.Cli.Modules.ModConfig;
-using Lip.Sdk;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
@@ -19,7 +18,7 @@ internal sealed record TreeRow(
   public bool IsBoolean => Value?.Type == "boolean";
 }
 
-/// Navigates and edits a mod configuration file via Lip.Sdk.ModConfig.ConfigEditor (delegating
+/// Navigates and edits a mod configuration file via ConfigEditor (delegating
 /// read-only checks, TOML null checks, JSON Pointer edits, and schema validation to Lip.Sdk).
 internal sealed class JsonTree {
   private readonly List<(string Name, int Selected, string Pointer)> _path = [];

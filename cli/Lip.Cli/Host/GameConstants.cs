@@ -1,6 +1,3 @@
-using Lip.Sdk;
-using Lip.Sdk.Ids;
-using Lip.Sdk.PackageFile;
 
 namespace Lip.Cli.Host;
 
@@ -36,12 +33,12 @@ public static class GameSetup {
   public static string Name(GameBuild build) => build == GameBuild.Linux ? "linux" : "windows";
 
   public static bool IsGameId(string id) {
-    string key = Ids.PackageKey(id.Split('#')[0]);
-    return key == Ids.PackageKey(MinecraftId) || key == Ids.PackageKey(BdsId);
+    string key = LipClient.PackageKey(id.Split('#')[0]);
+    return key == LipClient.PackageKey(MinecraftId) || key == LipClient.PackageKey(BdsId);
   }
 
   public static bool IsLoaderRepository(string id) =>
-      Ids.PackageKey(id.Split('#')[0]) == Ids.PackageKey(LoaderRepository);
+      LipClient.PackageKey(id.Split('#')[0]) == LipClient.PackageKey(LoaderRepository);
 
   public static bool IsYes(string? answer) =>
       answer?.Trim().ToLowerInvariant() is "y" or "yes";
@@ -54,7 +51,7 @@ public static class GameSetup {
       return idOrIdentity[prefix.Length..];
     }
 
-    return Ids.DisplayId(idOrIdentity);
+    return LipClient.DisplayId(idOrIdentity);
   }
 
   public static StatePackage? Loader(StateFile? state) =>

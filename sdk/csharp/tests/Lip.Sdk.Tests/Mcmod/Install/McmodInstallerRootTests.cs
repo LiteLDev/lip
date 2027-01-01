@@ -1,11 +1,11 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Sources;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 using Semver;
 
@@ -50,7 +50,7 @@ public class McmodInstallerRootTests {
       Manifest = Resolution.TestCandidates.Manifest(Pack, "1.0.0", "", entry),
     };
     ArchiveHandle archive = new($"{Pack}@1.0.0", new InMemorySource(files), new string('0', 40));
-    return Lip.Sdk.Mcmod.Candidate.Create(
+    return Lip.Sdk.Internal.Mcmod.Candidate.Create(
         package, archive, Ref.Parse(Pack, allowFile: false), _provider.Object);
   }
 

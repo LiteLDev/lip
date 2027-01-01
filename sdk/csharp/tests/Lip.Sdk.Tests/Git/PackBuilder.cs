@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
-using Lip.Sdk.Git;
+using Lip.Sdk.Internal.Git;
 
 namespace Lip.Sdk.Tests.Git;
 

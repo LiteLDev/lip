@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 using Lip.Cli.Modules.ServerFiles;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 

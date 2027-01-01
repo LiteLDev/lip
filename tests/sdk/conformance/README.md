@@ -340,7 +340,7 @@ So C# and Java read every fixture, and Go reads every fixture except those of th
   `..\..\..\..\tests\sdk\conformance\...` into the test output directory under `tests/sdk/conformance/`, and the tests
   read them from `AppContext.BaseDirectory`.
 - **Go (`sdk/go`)**: a test reads a fixture by its path relative to the directory of its
-  package, `../../../tests/sdk/conformance/...` for a package directly in `sdk/go/`, such as
-  `sdk/go/ids`.
+  package, `../../tests/sdk/conformance/...` for that of `sdk/go/` itself and
+  `../../../../tests/sdk/conformance/...` for one such as `sdk/go/internal/ids`.
 - **Java (`sdk/java`)**: `build.gradle` sets the system property `lip.conformance` of the test
   task to the absolute path of `../../tests/sdk/conformance`, and the tests read the fixtures below it.

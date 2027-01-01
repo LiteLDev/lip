@@ -2,7 +2,6 @@ using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui;
 
@@ -125,9 +124,9 @@ public sealed partial class App {
     Show(new ConfirmDialog(title, lines, [CommonText.Ok], fromEnd: true));
   }
 
-  /// A workspace operation: plans via Engine.PlanAsync / Engine.PlanSetupAsync, shows the plan
+  /// A workspace operation: plans via LipClient.PlanAsync / LipClient.PlanSetupAsync, shows the plan
   /// and asks for the Minecraft EULA whenever PlannedPackage.Game != null (zero text matching on
-  /// log lines), then applies using the same Engine instance.
+  /// log lines), then applies with the same LipClient.
   internal void PlanAndRun(
       string title,
       Func<OperationRun, Task<PlanOutcome>> operation,
@@ -159,12 +158,12 @@ public sealed partial class App {
       return true;
     }
 
-    Engine? sharedEngine = null;
+    LipClient? lip = null;
     PlanOutcome? planned = null;
     RunOperation($"{CommonText.Preview} · {title}", async token => {
       RequireStopped();
-      sharedEngine = client.CreateFreshEngine();
-      planned = await operation(new OperationRun(sharedEngine, DryRun: true, AcceptEula: false, token));
+      lip = await client.ConfiguredLipAsync(token);
+      planned = await operation(new OperationRun(lip, workspace, DryRun: true, AcceptEula: false, token));
     }, plan => {
       List<StyledLine> lines = [.. plan.Log.Select(PlanLine)];
       if (planned is not { HasChanges: true }) {
@@ -196,8 +195,7 @@ public sealed partial class App {
       void Run(bool acceptEula) =>
           RunOperation(title, async token => {
             RequireStopped();
-            Engine engine = sharedEngine ?? client.CreateFreshEngine();
-            await operation(new OperationRun(engine, DryRun: false, acceptEula, token));
+            await operation(new OperationRun(lip!, workspace, DryRun: false, acceptEula, token));
           }, result => {
             WorkspaceChanged();
             HashSet<string> said = [.. plan.Log.Select(line => line.PlainText)];

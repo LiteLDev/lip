@@ -1,15 +1,15 @@
 using System.Text.Json;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Storage;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// End-to-end tests of installing packages with a package file (protocol/lip-workspace.7.scd,
 /// "Installing and uninstalling").
 public class PackageInstallTests {
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   [Fact]
   public async Task Install_SelfAsset_PlacesFilesAndRecordsWorkspaceFile() {

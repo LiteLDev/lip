@@ -1,6 +1,6 @@
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
-using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.Internal.Mcmod.Install;
 using Lip.Sdk.Tests.Infrastructure;
 
 namespace Lip.Sdk.Tests.Mcmod.Install;

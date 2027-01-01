@@ -1,6 +1,6 @@
 using Flurl;
-using Lip.Sdk.Config;
-using GithubProxy = Lip.Sdk.Config.GithubProxyHelper;
+using Lip.Sdk.Internal.Config;
+using GithubProxy = Lip.Sdk.Internal.Config.GithubProxyHelper;
 
 namespace Lip.Sdk.Tests.Config;
 
@@ -116,23 +116,4 @@ public class GithubProxyTests {
   public void IsValid_EmptyOrAUri(string value, bool expected) {
     Assert.Equal(expected, GithubProxy.IsValid(value));
   }
-
-  [Theory]
-  [InlineData(null, "(not configured)")]
-  [InlineData("", "(empty: GitHub is reached directly)")]
-  [InlineData("https://user:token@p.example/secret?k=v", "https://p.example/...")]
-  [InlineData("nonsense", "(a value that is not an absolute URL)")]
-  public void Describe_ShowsOnlySchemeAndHost(string? value, string expected) {
-    Assert.Equal(expected, GithubProxy.Describe(value));
-  }
-
-  [Theory]
-  [InlineData(null, true, GithubProxy.Automatic)]
-  [InlineData(null, false, "")]
-  [InlineData("", true, "")]
-  [InlineData("https://p.example", true, "https://p.example")]
-  public void Effective_ConfiguredValueElseTheRegion(string? value, bool inChina, string expected) =>
-      Assert.Equal(
-          expected,
-          Lip.Sdk.Config.Config.EffectiveGithubProxy(value, value is not null, inChina));
 }

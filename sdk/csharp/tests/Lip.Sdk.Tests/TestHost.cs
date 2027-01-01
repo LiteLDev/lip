@@ -1,50 +1,24 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 
 namespace Lip.Sdk.Tests;
 
-/// The host of the SDK in the tests (Host.IEnvironment): the directories of lip as the platform
-/// conventions place them for the user that runs the tests (protocol/lip-userspace.7.scd,
-/// "Directories"), and the environment variables of the process. It has no time zone or locale.
-internal sealed class TestEnvironment : IEnvironment {
-  private static readonly HttpMessageHandler s_transport = new SocketsHttpHandler {
-    UseProxy = true,
-  };
-
-  public static TestEnvironment Instance { get; } = new();
-
-  public string AppName => "lip";
-
-  public string UserAgent => "lip";
-
-  public string Platform => "win-x64";
-
-  public string CacheDir => OperatingSystem.IsWindows()
-      ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "Cache")
-      : Path.Join(XdgHome("XDG_CACHE_HOME", ".cache"), "lip");
-
-  public string DataDir => OperatingSystem.IsWindows()
-      ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "Data")
-      : Path.Join(XdgHome("XDG_DATA_HOME", Path.Join(".local", "share")), "lip");
-
-  public string StateDir => OperatingSystem.IsWindows()
-      ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "State")
-      : Path.Join(XdgHome("XDG_STATE_HOME", Path.Join(".local", "state")), "lip");
-
-  public string TimeZone => "";
-
-  public IReadOnlyList<string> Locales => [];
-
-  public HttpMessageHandler Transport => s_transport;
-
-  public Uri? ProxyFor(Uri url) => null;
-
-  public string? GetEnv(string name) => Environment.GetEnvironmentVariable(name);
+/// The environment of the SDK in the tests: the cache of lip as the platform conventions place it
+/// for the user that runs the tests (protocol/lip-userspace.7.scd, "Directories").
+internal static class TestEnvironment {
+  public static HostEnvironment Instance { get; } = new(
+      "lip", "lip", LipDirectories.Cache, new SocketsHttpHandler { UseProxy = true });
 
   [ModuleInitializer]
-  internal static void UseInTests() => HostEnvironment.Default ??= Instance;
+  internal static void UseInTests() => HostContext.Default ??= Instance;
+}
+
+/// The directories of lip in the tests.
+internal static class LipDirectories {
+  public static string Cache { get; } = OperatingSystem.IsWindows()
+      ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "Cache")
+      : Path.Join(XdgHome("XDG_CACHE_HOME", ".cache"), "lip");
 
   private static string Folder(Environment.SpecialFolder folder) =>
       Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify);
@@ -54,13 +28,6 @@ internal sealed class TestEnvironment : IEnvironment {
           && Path.IsPathRooted(value)
           ? value
           : Path.Join(Folder(Environment.SpecialFolder.UserProfile), defaultBelowHome);
-}
-
-/// The directories of lip in the tests (TestEnvironment).
-internal static class LipDirectories {
-  public static string Cache => HostEnvironment.Current.CacheDir;
-
-  public static string Data => HostEnvironment.Current.DataDir;
 }
 
 /// What a test sees of the hook commands that the SDK runs: each command and the workspace root

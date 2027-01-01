@@ -3,7 +3,6 @@ using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui.Pages.Workspaces;
 
@@ -429,13 +428,13 @@ public sealed class WorkspaceListView {
         WorkspacesText.ImportOperation(context.FileSystem.Path.GetFileName(modpack)),
         async run => {
           if (run.DryRun) {
-            return PlanOutcome.Of(await run.Engine.PlanAsync([modpack], update: false, run.Token));
+            return PlanOutcome.Of(await run.Lip.PlanAsync(
+                run.Workspace, [modpack], update: false, run.Token));
           }
 
           LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
           try {
-            await run.Engine.InstallAsync(
-                [modpack], new OperationOptions(), run.Token);
+            await run.Lip.InstallAsync(run.Workspace, [modpack], new OperationOptions(), run.Token);
             return PlanOutcome.Empty;
           }
           finally {

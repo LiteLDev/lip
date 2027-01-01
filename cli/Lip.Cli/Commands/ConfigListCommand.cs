@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
 using Lip.Cli.Host;
-using Lip.Sdk.Config;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

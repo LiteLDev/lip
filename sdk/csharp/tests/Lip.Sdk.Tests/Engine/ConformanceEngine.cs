@@ -4,9 +4,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using GameVersion = Lip.Sdk.Versions.GameVersion;
+using Lip.Sdk.Internal.Engine;
 
 namespace Lip.Sdk.Tests.Engine;
 
@@ -109,7 +107,7 @@ internal sealed record FixturePackage(
 /// the host and the transport that tests/sdk/conformance/README.md describes for
 /// engine/uninstall.json. Every network request and host call is recorded.
 internal sealed class ConformanceEngine
-    : IDisposable, IEnvironment, IGameProvider, ICommandRunner, IReporter, IConfirmer,
+    : IDisposable, IGameProvider, ICommandRunner, IReporter, IConfirmer,
     IAssetHandler, ISourceProvider {
   public const string Platform = "win-x64";
   public const string AssetsUrl = "https://assets.example/";
@@ -152,17 +150,19 @@ internal sealed class ConformanceEngine
     GameBuild = game;
     BuildHint = side == "server" ? "windows" : "";
     if (reportedGame is not null) {
-      _game = Lip.Sdk.Versions.Versions.ParseGame(reportedGame)! with { BuildHint = BuildHint };
+      _game = LipClient.ParseGameVersion(reportedGame)! with { BuildHint = BuildHint };
     }
 
     Workspace = Directory.CreateDirectory(Path.Join(_base, "ws")).FullName;
     Transport = new RecordingTransport(this, serveBuilds);
-    Engine = Open(new EngineOptions(side, Platform, LegacyRoleVariants: legacyRoleVariants));
+    Engine = Open(new HostProfile(side, Platform, LegacyRoleVariants: legacyRoleVariants));
   }
 
   /// Another engine on the same workspace, with the same host, cache and transport.
-  public Lip.Sdk.Engine.Engine Open(EngineOptions options) => EngineFactory.Open(
-      Workspace, options, new HostServices(this, this, this, this, this, this, this));
+  public WorkspaceLip Open(HostProfile options, HostConfig? config = null) => WorkspaceLip.Open(
+      Workspace, options, new Host(
+          new HostEnvironment("lip", "lip", CacheDir, Transport), options, config,
+          this, this, this, this, this, this));
 
   /// Answers requests in place of the transport, when set and when it returns a response.
   public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage?>>? Serve {
@@ -196,7 +196,7 @@ internal sealed class ConformanceEngine
 
   public string Workspace { get; }
 
-  public Lip.Sdk.Engine.Engine Engine { get; }
+  public WorkspaceLip Engine { get; }
 
   public ConcurrentQueue<string> Requests { get; } = new();
 
@@ -313,17 +313,8 @@ internal sealed class ConformanceEngine
     return stream.ToArray();
   }
 
-  public string AppName => "lip";
-  public string UserAgent => "lip";
-  string IEnvironment.Platform => Platform;
   public string CacheDir => _cacheDir ?? Path.Join(_base, "cache");
-  public string DataDir => Path.Join(_base, "data");
-  public string StateDir => Path.Join(_base, "state");
-  public string TimeZone => "";
-  public IReadOnlyList<string> Locales => [];
   public HttpMessageHandler Transport { get; }
-  public Uri? ProxyFor(Uri url) => null;
-  public string? GetEnv(string name) => null;
 
   public Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken) =>
       Task.FromResult(_game);

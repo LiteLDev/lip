@@ -5,16 +5,15 @@ using System.Text;
 using Flurl;
 using Flurl.Http;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Internal;
 
 /// Routes CLI app-side HTTP requests (Catalog, CurseForge, ConfigSchema) through
-/// IEnvironment.Transport with User-Agent and RunTrace logging.
+/// HostEnvironment.Transport with User-Agent and RunTrace logging.
 internal static class CliHttp {
   private static readonly ConditionalWeakTable<HttpMessageHandler, FlurlClient> s_clients = new();
 
-  public static IFlurlRequest Request(Url url, IEnvironment environment) {
+  public static IFlurlRequest Request(Url url, HostEnvironment environment) {
     IFlurlRequest request = Flurl.Http.Testing.HttpTest.Current is not null
         ? new FlurlRequest(url)
         : s_clients.GetValue(environment.Transport, CreateClient).Request(url);
@@ -48,7 +47,7 @@ internal static class CliHttp {
   }
 }
 
-/// Simple on-disk HTTP cache under IEnvironment.CacheDir (protocol/lip-userspace.7.scd, "Cache").
+/// Simple on-disk HTTP cache under HostEnvironment.CacheDir (protocol/lip-userspace.7.scd, "Cache").
 internal sealed class CliCache(IFileSystem fs, string cacheDir) {
   private readonly IFileSystem _fs = fs;
   private readonly string _cacheDir = cacheDir;

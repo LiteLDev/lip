@@ -1,7 +1,7 @@
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// Read-only archive interface exchanged between the SDK and host interfaces
-/// (protocol/lip-sdk.3.scd, "host").
+/// (protocol/lip-sdk.3.scd, "Host interfaces").
 public interface IArchiveReader : IDisposable {
   IReadOnlyList<string> Files();
 

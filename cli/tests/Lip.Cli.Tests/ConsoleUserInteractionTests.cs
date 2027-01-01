@@ -1,5 +1,5 @@
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Spectre.Console;
 
 namespace Lip.Cli.Tests;

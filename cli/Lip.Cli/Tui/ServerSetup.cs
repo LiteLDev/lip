@@ -1,7 +1,5 @@
 using Lip.Cli.Host;
 using Lip.Cli.Modules.Catalog;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Tui;
@@ -25,7 +23,7 @@ public interface IServerSetup {
   Task<PlanOutcome> Setup(LipWorkspace workspace, SetupRequest request, OperationRun run);
 }
 
-/// Default server setup using Lip.Sdk.Catalog.CatalogClient and Lip.Sdk.Engine.Engine.
+/// Default server setup using CatalogClient and LipClient.
 public sealed class ClientServerSetup : IServerSetup {
   public static readonly ClientServerSetup Instance = new();
 
@@ -73,7 +71,7 @@ public sealed class ClientServerSetup : IServerSetup {
       CancellationToken cancellationToken) {
     Detail loader = await workspace.Catalog.DetailAsync(
         GameSetup.LoaderRepository, cancellationToken);
-    GameVersion gameVer = Versions.ParseGame(game.ToString())
+    GameVersion gameVer = LipClient.ParseGameVersion(game.ToString())
         ?? new GameVersion(game.ToString(), $"{game.Major}.{game.Minor}.{game.Patch}",
             game.IsPrerelease ? game.ToString() : null, "windows");
     List<(SemVersion Version, bool Prerelease)> matching = [];
@@ -82,12 +80,12 @@ public sealed class ClientServerSetup : IServerSetup {
         continue;
       }
 
-      if (v.Variants.TryGetValue("", out IReadOnlyList<Entry>? entries)
+      if (v.Variants.TryGetValue("", out IReadOnlyList<CatalogEntry>? entries)
           && entries.Any(e => e.Side == "server"
               && (e.Platform.Length == 0 || e.Platform == GameSetup.ServerPlatform)
               && e.Deps.Any(d => GameSetup.IsGameId(d.Key)
-                  && Versions.GameSatisfies(gameVer, d.Value)))) {
-        matching.Add((semver, Versions.IsPrerelease(v.Version)));
+                  && gameVer.Satisfies(d.Value)))) {
+        matching.Add((semver, LipClient.IsPrerelease(v.Version)));
       }
     }
 
@@ -97,15 +95,14 @@ public sealed class ClientServerSetup : IServerSetup {
   public async Task<PlanOutcome> Setup(
       LipWorkspace workspace, SetupRequest request, OperationRun run) {
     if (run.DryRun) {
-      return PlanOutcome.Of(await run.Engine.PlanSetupAsync(request, run.Token));
+      return PlanOutcome.Of(await run.Lip.PlanSetupAsync(run.Workspace, request, run.Token));
     }
 
     LipClients.UseOptions(
         workspace, acceptRosettaLicense: false, assumeYes: false, GameConsent.License,
         run.AcceptEula);
     try {
-      await run.Engine.SetupAsync(
-          request, new OperationOptions(), run.Token);
+      await run.Lip.SetupAsync(run.Workspace, request, new OperationOptions(), run.Token);
       return PlanOutcome.Empty;
     }
     finally {

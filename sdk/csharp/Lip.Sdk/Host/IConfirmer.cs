@@ -1,6 +1,6 @@
-using Lip.Sdk.Versions;
+using Lip.Sdk.Internal.Versions;
 
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// The hook commands of a package that the user has not let run (protocol/lip-workspace.7.scd,
 /// "Confirming hook commands"): Identity and Version of the package, whether it is being

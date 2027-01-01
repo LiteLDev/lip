@@ -14,8 +14,7 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Host;
-using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.Internal.Mcmod.Install;
 
 namespace Lip.Cli.Tests.Daemon;
 
@@ -784,7 +783,7 @@ public sealed class DaemonTests : IAsyncDisposable {
               LipClients.Create(fs, interaction, hookOutput, workspace),
           Catalog = Catalog.Open(
               new CatalogOptions("server", GameSetup.ServerPlatform),
-              new HostServices(Invocation.Current.Environment)),
+              Invocation.Current.Environment.ForSdk),
           Version = "1.2.3",
           WorkingDirectory = invocation.WorkingDirectory,
           Workspaces = new WorkspaceList(fs, list),

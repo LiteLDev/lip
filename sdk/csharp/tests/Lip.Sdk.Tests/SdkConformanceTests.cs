@@ -1,11 +1,10 @@
 using System.Text.Json;
-using Lip.Sdk.Git;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Storage;
 
 namespace Lip.Sdk.Tests;
 

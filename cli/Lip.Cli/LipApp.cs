@@ -1,15 +1,14 @@
+using Flurl.Http;
 using Lip.Cli.Commands;
 using Lip.Cli.Daemon;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Internal;
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Config;
-using Lip.Sdk.Host;
-using Lip.Sdk.Ids;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -36,14 +35,20 @@ public static class LipApp {
       DeepLink? link = null,
       string? openFile = null) {
     System.IO.Abstractions.FileSystem fileSystem = new();
-    HostServices host = new(Invocation.Current.Environment);
+    HostEnvironment environment = Invocation.Current.Environment.ForSdk;
+    GithubProbe probe = new(async (url, token) => {
+      using IFlurlResponse response = await CliHttp.Request(url, environment)
+          .AllowAnyHttpStatus()
+          .GetAsync(HttpCompletionOption.ResponseHeadersRead, token);
+      return response.StatusCode;
+    });
     return new App(new AppOptions {
       Terminal = terminal,
       CreateClient = (interaction, hookOutput, workspace) =>
           LipClients.Create(fileSystem, interaction, hookOutput, workspace),
-      Catalog = Catalog.Open(new CatalogOptions("server", GameSetup.ServerPlatform), host),
+      Catalog = Catalog.Open(new CatalogOptions("server", GameSetup.ServerPlatform), environment),
       ProbeGithub = async (proxy, token) =>
-          await Config.ProbeAsync(proxy ?? "", host, token) ? null : "Could not reach GitHub.",
+          await probe.Check(proxy, token) is null ? null : "Could not reach GitHub.",
       Version = DaemonProcess.Version,
       WorkingDirectory = workingDirectory,
       Link = link,

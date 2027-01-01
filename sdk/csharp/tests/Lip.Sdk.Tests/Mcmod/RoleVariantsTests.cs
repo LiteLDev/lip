@@ -1,16 +1,14 @@
 using System.Text.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Storage;
 
-using EngineOptions = Lip.Sdk.Engine.EngineOptions;
-using PlannedAction = Lip.Sdk.Engine.PlannedActions;
-using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
+using PlannedAction = Lip.Sdk.Internal.Engine.PlannedActions;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// The role variants of the workspaces of the client (protocol/lip-workspace.7.scd, "Role variants";
 /// protocol/state.json.5.scd, "The origin of a package file") through the whole pipeline of
-/// WorkspaceHarness, with an engine of the side client (EngineOptions).
+/// WorkspaceHarness, with an engine of the side client (HostProfile).
 public class RoleVariantsTests {
   /// A package released with a tooth.json at 1.0.0, its client build in "client", and with a
   /// lip.toml at 2.0.0, its client build in "".
@@ -21,10 +19,10 @@ public class RoleVariantsTests {
 
   private const string Marker = "x-levilauncher-read-from";
 
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   private readonly WorkspaceHarness _ws = new() {
-    Engine = new EngineOptions("client", WorkspaceHarness.Platform) { LegacyRoleVariants = true },
+    Engine = new HostProfile("client", WorkspaceHarness.Platform) { LegacyRoleVariants = true },
   };
 
   public RoleVariantsTests() {
@@ -75,7 +73,7 @@ public class RoleVariantsTests {
         lockFile.Packages.Select(p => (p.Identity, p.Version, p.Explicit, ReadFrom(p))));
     Assert.Equal(X, lockFile.Packages[0].Ref);
     Assert.True(_ws.Exists("x/x.dll"));
-    InstalledPackage x = Assert.Single(await _ws.List(), p => p.Identity == X);
+    McmodInstalledPackage x = Assert.Single(await _ws.List(), p => p.Identity == X);
     Assert.Equal(("Name of example.com/x", "About example.com/x", "a,b", false, X),
         (x.Name, x.Description, string.Join(',', x.Tags), x.FromToothJson, x.Id));
     Assert.True(Assert.Single(await _ws.List(), p => p.Identity == Mod).FromToothJson);
@@ -84,7 +82,7 @@ public class RoleVariantsTests {
   [Fact]
   public async Task Install_WithoutTheOption_ReadsTheDependencyAsWritten() {
     // Arrange
-    _ws.Engine = new EngineOptions("client", WorkspaceHarness.Platform);
+    _ws.Engine = new HostProfile("client", WorkspaceHarness.Platform);
     _ws.Restart();
     AddMod(">=1.0.0");
 
@@ -101,7 +99,7 @@ public class RoleVariantsTests {
   [Fact]
   public async Task Install_OnTheServer_TheOptionDoesNotApply() {
     // Arrange: the side server reads no client label of a tooth.json, and no role variant.
-    _ws.Engine = new EngineOptions("server", WorkspaceHarness.Platform) { LegacyRoleVariants = true };
+    _ws.Engine = new HostProfile("server", WorkspaceHarness.Platform) { LegacyRoleVariants = true };
     _ws.Restart();
     _ws.AddTag("example.com/lib", "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml("example.com/lib", "1.0.0"),

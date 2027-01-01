@@ -1,20 +1,17 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.RegularExpressions;
-using Lip.Sdk;
-using Lip.Sdk.Ids;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Internal;
 
-/// Pure CLI helpers over public Lip.Sdk.Ids and Lip.Sdk.Versions for Catalog, Modpack, and
+/// Pure CLI helpers over LipClient for Catalog, Modpack, and
 /// PackageEditing.
 internal static class CliPackageNames {
-  public static string Fold(string id) => Ids.PackageKey(id);
+  public static string Fold(string id) => LipClient.PackageKey(id);
 
   public static bool AreEqual(string? a, string? b) =>
-      a is not null && b is not null && string.Equals(Ids.PackageKey(a), Ids.PackageKey(b), StringComparison.Ordinal);
+      a is not null && b is not null && string.Equals(LipClient.PackageKey(a), LipClient.PackageKey(b), StringComparison.Ordinal);
 }
 
 internal static class CliDepKinds {
@@ -64,7 +61,7 @@ internal static class CliDepKinds {
 
   public static DependencyKey? TryClassify(string key, string value = "*") {
     try {
-      return Ids.ClassifyDependency(key, value);
+      return LipClient.ClassifyDependency(key, value);
     }
     catch (LipException) {
       return null;
@@ -73,23 +70,23 @@ internal static class CliDepKinds {
 }
 
 internal static class CliGameVersions {
-  public static bool IsGame(string build) => Versions.ParseGame(build) is not null;
+  public static bool IsGame(string build) => LipClient.ParseGameVersion(build) is not null;
 
-  public static bool GamesEqual(string a, string b) => Versions.GamesEqual(a, b);
+  public static bool GamesEqual(string a, string b) => LipClient.GamesEqual(a, b);
 
-  public static GameVersion? ParseGame(string build) => Versions.ParseGame(build);
+  public static GameVersion? ParseGame(string build) => LipClient.ParseGameVersion(build);
 
   public static bool Satisfies(string build, string range) =>
-      Versions.ParseGame(build) is { } game && Versions.GameSatisfies(game, range);
+      LipClient.ParseGameVersion(build) is { } game && game.Satisfies(range);
 
   public static bool SatisfiesAny(string build, IEnumerable<string> ranges) =>
-      Versions.ParseGame(build) is { } game && ranges.Any(r => Versions.GameSatisfies(game, r));
+      LipClient.ParseGameVersion(build) is { } game && ranges.Any(r => game.Satisfies(r));
 
   public static bool SatisfiesAll(string build, IEnumerable<string> ranges) =>
-      Versions.ParseGame(build) is { } game && ranges.All(r => Versions.GameSatisfies(game, r));
+      LipClient.ParseGameVersion(build) is { } game && ranges.All(r => game.Satisfies(r));
 
   public static bool GamesInclude(IEnumerable<string> games, string build) {
-    if (Versions.ParseGame(build) is not { } parsed) {
+    if (LipClient.ParseGameVersion(build) is not { } parsed) {
       return false;
     }
 
@@ -142,7 +139,7 @@ internal static partial class VersionOrder {
   }
 
   public static bool InRange(string version, string range) =>
-      Versions.Satisfies(NormalizeSemverInput(version), range);
+      LipClient.Satisfies(NormalizeSemverInput(version), range);
 
   public static bool Compatible(string version, IEnumerable<string> ranges) =>
       version.Trim().Length > 0 && ranges.Any(range => InRange(version.Trim(), range));

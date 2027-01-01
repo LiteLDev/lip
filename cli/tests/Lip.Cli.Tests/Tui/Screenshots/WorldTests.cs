@@ -2,7 +2,6 @@ using System.Text.Json;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
-using Lip.Sdk.Engine;
 using Moq;
 
 namespace Lip.Cli.Tests.Tui.Screenshots;
@@ -24,9 +23,8 @@ public sealed class WorldTests {
         world.Fs.File.ReadAllText(Path.Join(world.Workspace, ".lip", "state.json")));
     LipWorkspace client = world.Client(
         Mock.Of<IUserInteraction>(), () => Stream.Null, world.Workspace);
-    Engine engine = client.OpenEngine();
-    IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(
-        TestContext.Current.CancellationToken);
+    IReadOnlyList<InstalledPackage> packages = await client.Lip.PackagesAsync(
+        client.WorkspaceRoot, TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(

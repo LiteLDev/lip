@@ -6,18 +6,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Flurl;
-using Lip.Sdk.Git;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Compat;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Services;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Compat;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Services;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 
-using EngineOptions = Lip.Sdk.Engine.EngineOptions;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -106,10 +104,10 @@ internal sealed class WorkspaceHarness {
 
   public void UnlistLoader(string version) => _loaderVersions.Remove(version);
 
-  /// Optional Host.IAssetHandler wired into McmodInstaller and McmodService by Restart.
+  /// Optional IAssetHandler wired into McmodInstaller and McmodService by Restart.
   public IAssetHandler? AssetHandler { get; set; } = new TestMcmodAssetHandler();
 
-  /// Optional Host.ISourceProvider wired into ArchiveProvider and McmodService by Restart.
+  /// Optional ISourceProvider wired into ArchiveProvider and McmodService by Restart.
   public ISourceProvider? SourceProvider { get; set; }
 
   private Task<LoaderSupport> ReadLoaderSupport(CancellationToken cancellationToken) {
@@ -129,10 +127,10 @@ internal sealed class WorkspaceHarness {
   [MemberNotNull(nameof(ArchiveProvider), nameof(Service))]
   public void Restart(
       ArchiveMemory? memory = null,
-      Lip.Sdk.Mcmod.Resolution.ResolverCache? resolverCache = null) {
+      Lip.Sdk.Internal.Mcmod.Resolution.ResolverCache? resolverCache = null) {
     ArchiveProvider = new ArchiveProvider(
         Git, Cache, Fs, Downloader.Object, memory: memory, sourceProvider: SourceProvider);
-    EngineOptions options = Engine ?? new EngineOptions("server", "win-x64", ProtectedDirs: ["mods"]);
+    HostProfile options = Engine ?? new HostProfile("server", "win-x64", ProtectedDirs: ["mods"]);
     Service = new McmodService(
         Faults,
         Ui.Object,
@@ -146,16 +144,16 @@ internal sealed class WorkspaceHarness {
         readLoaderSupport: ReadLoaderSupport,
         gameProvider: Games,
         confirmer: Confirmer,
-        engineOptions: options,
+        profile: options,
         assetHandler: AssetHandler,
         sourceProvider: SourceProvider);
   }
 
-  /// The environment of the engine (EngineOptions) that Restart creates the service with; that
+  /// The environment of the engine (HostProfile) that Restart creates the service with; that
   /// of lip when null.
-  public EngineOptions? Engine { get; set; }
+  public HostProfile? Engine { get; set; }
 
-  /// The confirmer of the host that the service is created with (Host.IConfirmer): it answers
+  /// The confirmer of the host that the service is created with (IConfirmer): it answers
   /// yes when an operation would install or change the game, unless set otherwise, and asks Ui
   /// about hook commands as the engine does without a confirmer, unless a test gives it the
   /// confirmer of hook commands (StubConfirmer.Hooks) and restarts.
@@ -163,7 +161,7 @@ internal sealed class WorkspaceHarness {
 
   private StubConfirmer? _confirmer;
 
-  /// The host that installs the game (Lip.Sdk.Host.IGameProvider).
+  /// The host that installs the game (Lip.Sdk.IGameProvider).
   /// By default, it reports the game 1.21.1 in a workspace whose state file records none, as
   /// lip install installs packages other than a pack only in a workspace with a game
   /// (protocol/lip-install.1.scd, "The game and the loader"); a test of a workspace without a game
@@ -359,7 +357,7 @@ internal sealed class WorkspaceHarness {
 
   /// The installed packages that lip list shows, without the game that the host reports by
   /// default (StubGameProvider.DefaultGame).
-  public async Task<IReadOnlyList<InstalledPackage>> List() => [
+  public async Task<IReadOnlyList<McmodInstalledPackage>> List() => [
     .. (await Service.List()).Where(p => !IsDefaultGame(p.Identity, p.Version)),
   ];
 
@@ -578,10 +576,10 @@ internal sealed class SoloInstaller(
   }
 }
 
-/// A host that installs the game by recording it (Lip.Sdk.Host.IGameProvider): until it installs
+/// A host that installs the game by recording it (Lip.Sdk.IGameProvider): until it installs
 /// one, the game installed in a workspace is the one its state file records.
-internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
-  private readonly Dictionary<string, Lip.Sdk.Versions.GameVersion?> _installed = [];
+internal sealed class StubGameProvider : Lip.Sdk.IGameProvider {
+  private readonly Dictionary<string, GameVersion?> _installed = [];
 
   /// What the provider was asked to do: "install <build> <hint>".
   public List<string> Calls { get; } = [];
@@ -595,10 +593,10 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
   /// What installing a version with a build hint in a workspace does besides recording it.
   public Func<string, Semver.SemVersion, string, Task>? OnInstall { get; init; }
 
-  public Task<Lip.Sdk.Versions.GameVersion?> InstalledAsync(
+  public Task<GameVersion?> InstalledAsync(
       string workspace, CancellationToken cancellationToken) {
     Queries++;
-    if (_installed.TryGetValue(workspace, out Lip.Sdk.Versions.GameVersion? version)) {
+    if (_installed.TryGetValue(workspace, out GameVersion? version)) {
       return Task.FromResult(version);
     }
 
@@ -629,8 +627,8 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
   }
 
   public async Task InstallAsync(
-      string workspace, Lip.Sdk.Versions.GameVersion game, string buildHint,
-      Lip.Sdk.Host.IReporter progress, CancellationToken cancellationToken) {
+      string workspace, GameVersion game, string buildHint,
+      Lip.Sdk.IReporter progress, CancellationToken cancellationToken) {
     Semver.SemVersion version = VirtualGame.VersionOf(game)!;
     Calls.Add($"install {game.Build} {buildHint}".TrimEnd());
     if (InstallFailure is { } failure) {
@@ -646,21 +644,21 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
 }
 
 /// A host that answers whether an operation installs or changes the game
-/// (Lip.Sdk.Host.IConfirmer.ConfirmGameAsync) with Answer, recording each question as
+/// (Lip.Sdk.IConfirmer.ConfirmGameAsync) with Answer, recording each question as
 /// "<build of current, or none> -> <build of wanted>". It is never asked about hook commands.
-internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.Host.IConfirmer {
+internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.IConfirmer {
   public bool Answer { get; set; } = true;
 
   public List<string> Asked { get; } = [];
 
   /// What answers about hook commands, when a test gives one.
-  public Lip.Sdk.Host.IConfirmer? Hooks { get; set; }
+  public Lip.Sdk.IConfirmer? Hooks { get; set; }
 
   /// -y, --yes, as the host is told it: the hook commands run without asking.
   public bool AssumeYes { get; set; }
 
   public async Task<bool> ConfirmHooksAsync(
-      IReadOnlyList<Lip.Sdk.Host.HookConfirmation> packages, CancellationToken cancellationToken) {
+      IReadOnlyList<Lip.Sdk.HookConfirmation> packages, CancellationToken cancellationToken) {
     if (Hooks is not null) {
       return await Hooks.ConfirmHooksAsync(packages, cancellationToken);
     }
@@ -679,7 +677,7 @@ internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.Host.IConfirm
   }
 
   public Task<bool> ConfirmGameAsync(
-      Lip.Sdk.Versions.GameVersion? current, Lip.Sdk.Versions.GameVersion wanted,
+      GameVersion? current, GameVersion wanted,
       CancellationToken cancellationToken) {
     Asked.Add($"{current?.Build ?? "none"} -> {wanted.Build}");
     return Task.FromResult(Answer);

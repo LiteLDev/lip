@@ -4,8 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Flurl.Http;
 using Lip.Cli.Internal;
-using Lip.Sdk;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Modules.ModConfig;
 
@@ -125,12 +123,12 @@ public static class ModConfig {
   }
 
   private static ModConfigService CreateService(SchemaSource source) {
-    IFileSystem fs = CliFileSystem.For(source.Host.Environment);
-    CliCache cache = new(fs, source.Host.Environment.CacheDir);
+    IFileSystem fs = CliFileSystem.For(source.Environment);
+    CliCache cache = new(fs, source.Environment.CacheDir);
     return new ModConfigService(
         fs,
         source.ModDirectory,
-        (url, token) => CliHttp.Request(url, source.Host.Environment)
+        (url, token) => CliHttp.Request(url, source.Environment)
             .WithTimeout(TimeSpan.FromSeconds(15))
             .GetBytesAsync(cancellationToken: token),
         cache);
@@ -239,7 +237,7 @@ public static class ModConfig {
 }
 
 /// Mod directory and host interfaces used to load and cache configuration schemas.
-public sealed record SchemaSource(string ModDirectory, HostServices Host);
+public sealed record SchemaSource(string ModDirectory, HostEnvironment Environment);
 
 /// An order-preserving JSON/TOML value tree node: Type is "object", "array", "string", "number",
 /// "boolean" or "null".
@@ -272,7 +270,7 @@ public sealed record Report(
 /// One schema validation issue at a location.
 public sealed record Issue(string Key, string Message);
 
-/// Interactive editor over a mod configuration value (protocol/lip-sdk.3.scd, "modconfig"). Invalid
+/// Interactive editor over a mod configuration value (protocol/lip-tui.1.scd, "Configuration"). Invalid
 /// edits throw LipException (ERR_MODCFG_VALUE).
 public sealed class ConfigEditor {
   private readonly InternalConfigEditor _inner;

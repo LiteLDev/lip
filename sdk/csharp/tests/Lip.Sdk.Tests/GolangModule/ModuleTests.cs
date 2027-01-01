@@ -1,4 +1,4 @@
-using Lip.Sdk.Golang;
+using Lip.Sdk.Internal.Golang;
 
 namespace Lip.Sdk.Tests.GolangModule;
 

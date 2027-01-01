@@ -4,10 +4,6 @@ using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Ids;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.Mods;
 
@@ -276,7 +272,7 @@ public sealed partial class ModsPage : Page {
     if (state is not null) {
       Dictionary<string, StatePackage> byKey = new(StringComparer.OrdinalIgnoreCase);
       foreach (StatePackage pkg in state.Packages) {
-        string key = Ids.Identity(pkg.Manifest.Id, pkg.Variant);
+        string key = LipClient.Identity(pkg.Manifest.Id, pkg.Variant);
         byKey[key] = pkg;
       }
 
@@ -284,7 +280,7 @@ public sealed partial class ModsPage : Page {
       foreach (StatePackage pkg in state.Packages) {
         if (pkg.Explicit && !GameSetup.IsGameId(pkg.Manifest.Id)
             && !GameSetup.IsLoaderRepository(pkg.Manifest.Id)) {
-          string key = Ids.Identity(pkg.Manifest.Id, pkg.Variant);
+          string key = LipClient.Identity(pkg.Manifest.Id, pkg.Variant);
           if (neededByMods.Add(key)) {
             queue.Enqueue(pkg);
           }
@@ -299,7 +295,7 @@ public sealed partial class ModsPage : Page {
           continue;
         }
 
-        foreach (Lip.Sdk.PackageFile.Entry entry in v.Entries) {
+        foreach (Entry entry in v.Entries) {
           foreach (Dependency dep in entry.Deps) {
             if (byKey.TryGetValue(dep.Key, out StatePackage? target)
                 && !GameSetup.IsGameId(target.Manifest.Id)
@@ -317,7 +313,7 @@ public sealed partial class ModsPage : Page {
           .Where(p => !GameSetup.IsGameId(p.Id) && !GameSetup.IsLoaderRepository(p.Id)
               && (p.Explicit || state is null || neededByMods.Contains(p.Identity)))
           .OrderBy(p => p.Explicit ? 0 : 1)
-          .ThenBy(p => Ids.PackageKey(p.Identity), StringComparer.Ordinal),
+          .ThenBy(p => LipClient.PackageKey(p.Identity), StringComparer.Ordinal),
     ];
   }
 
@@ -372,7 +368,7 @@ public sealed partial class ModsPage : Page {
   private static string Detail(InstalledPackage package) =>
       package.Explicit ? ModsText.ExplicitDetail : ModsText.DependencyDetail;
 
-  private static string DisplayName(InstalledPackage package) => Ids.DisplayId(package.Identity);
+  private static string DisplayName(InstalledPackage package) => LipClient.DisplayId(package.Identity);
 
   private static string? RepositoryOf(InstalledPackage package) {
     if (string.IsNullOrEmpty(package.Ref)
@@ -656,8 +652,8 @@ public sealed partial class ModsPage : Page {
   }
 
   private void ShowDetails(CatalogIndex index, string identity) {
-    string idKey = Ids.PackageKey(identity.Split('#')[0]);
-    Package? mod = index.Packages.FirstOrDefault(p => Ids.PackageKey(p.Identifier) == idKey);
+    string idKey = LipClient.PackageKey(identity.Split('#')[0]);
+    Package? mod = index.Packages.FirstOrDefault(p => LipClient.PackageKey(p.Identifier) == idKey);
     if (mod is not null) {
       Context.Show(new ModDetailsDialog(mod));
     } else {
@@ -715,14 +711,13 @@ public sealed partial class ModsPage : Page {
         ModsText.InstallOperation(name),
         async run => {
           if (run.DryRun) {
-            return PlanOutcome.Of(await run.Engine.PlanAsync(arguments, update: false, run.Token));
+            return PlanOutcome.Of(await run.Lip.PlanAsync(
+                run.Workspace, arguments, update: false, run.Token));
           }
 
           LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
           try {
-            await run.Engine.InstallAsync(
-                arguments, new OperationOptions(),
-                run.Token);
+            await run.Lip.InstallAsync(run.Workspace, arguments, new OperationOptions(), run.Token);
             return PlanOutcome.Empty;
           }
           finally {
@@ -753,7 +748,7 @@ public sealed partial class ModsPage : Page {
       value = value[1..];
     }
 
-    if (Versions.Parse(value) is not null) {
+    if (LipClient.ParseVersion(value) is not null) {
       return value;
     }
 
@@ -780,7 +775,7 @@ public sealed partial class ModsPage : Page {
           && Uri.TryCreate(package.Ref, UriKind.Absolute, out Uri? uri)
           && !fs.File.Exists(uri.LocalPath)
           && !fs.Directory.Exists(uri.LocalPath)) {
-        missingLocal.Add((Ids.DisplayId(package.Identity), uri.LocalPath));
+        missingLocal.Add((LipClient.DisplayId(package.Identity), uri.LocalPath));
         continue;
       }
 
@@ -818,14 +813,13 @@ public sealed partial class ModsPage : Page {
           }
 
           if (run.DryRun) {
-            return PlanOutcome.Of(await run.Engine.PlanAsync(arguments, update: true, run.Token));
+            return PlanOutcome.Of(await run.Lip.PlanAsync(
+                run.Workspace, arguments, update: true, run.Token));
           }
 
           LipClients.UseOptions(client, false, false, GameConsent.Always, acceptEula: true);
           try {
-            await run.Engine.UpdateAsync(
-                arguments, new OperationOptions(),
-                run.Token);
+            await run.Lip.UpdateAsync(run.Workspace, arguments, new OperationOptions(), run.Token);
             return PlanOutcome.Empty;
           }
           finally {
@@ -841,16 +835,15 @@ public sealed partial class ModsPage : Page {
         title,
         async run => {
           if (run.DryRun) {
-            await run.Engine.UninstallAsync(
-                identities, new OperationOptions(DryRun: true),
-                run.Token);
+            await run.Lip.UninstallAsync(
+                run.Workspace, identities, new OperationOptions(DryRun: true), run.Token);
             return PlanOutcome.Of([
               .. identities.Select(id => new PlannedPackage(id, "", "uninstall", false)),
             ]);
           }
 
-          await run.Engine.UninstallAsync(
-              identities, new OperationOptions(), run.Token);
+          await run.Lip.UninstallAsync(
+              run.Workspace, identities, new OperationOptions(), run.Token);
           return PlanOutcome.Empty;
         },
         _list.Checked.Clear);

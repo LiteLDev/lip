@@ -8,10 +8,6 @@ using DotNet.Globbing;
 using Lip.Cli.Host;
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.PackageEditing;
-using Lip.Sdk;
-using Lip.Sdk.Ids;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
 using Semver;
 using Tomlyn;
 using Tomlyn.Model;
@@ -569,7 +565,7 @@ public static partial class PackageDraftChecks {
   public static DraftProblem? Id(string id) =>
       id.Length == 0 ? new DraftProblem(DraftProblemKind.Required)
       : IsTemplate(id) ? null
-      : Ids.IsValidId(id) ? null
+      : LipClient.IsValidId(id) ? null
       : new DraftProblem(DraftProblemKind.NotModulePath);
 
   public static DraftProblem? Version(string version) {
@@ -581,11 +577,11 @@ public static partial class PackageDraftChecks {
       return null;
     }
 
-    if (version.Length > 1 && version[0] is 'v' or 'V' && Versions.Parse(version[1..]) is not null) {
+    if (version.Length > 1 && version[0] is 'v' or 'V' && LipClient.ParseVersion(version[1..]) is not null) {
       return new DraftProblem(DraftProblemKind.LeadingV, version[1..]);
     }
 
-    return Versions.Parse(version) is not null ? null : new DraftProblem(DraftProblemKind.NotVersion);
+    return LipClient.ParseVersion(version) is not null ? null : new DraftProblem(DraftProblemKind.NotVersion);
   }
 
   public static DraftProblem? Logo(string logo) =>
@@ -594,7 +590,7 @@ public static partial class PackageDraftChecks {
           : new DraftProblem(DraftProblemKind.NotHttps);
 
   public static DraftProblem? VariantName(string name, IEnumerable<string> all) {
-    if (!IsTemplate(name) && !Ids.IsValidVariant(name)) {
+    if (!IsTemplate(name) && !LipClient.IsValidVariant(name)) {
       return new DraftProblem(DraftProblemKind.NotVariant);
     }
 
@@ -647,9 +643,9 @@ public static partial class PackageDraftChecks {
     }
 
     try {
-      DependencyKey classified = Ids.ClassifyDependency(dep.Package, "*");
+      DependencyKey classified = LipClient.ClassifyDependency(dep.Package, "*");
       if (all.Count(d => !d.Package.StartsWith('@')
-          && Ids.PackageKey(d.Package) == Ids.PackageKey(dep.Package)) > 1) {
+          && LipClient.PackageKey(d.Package) == LipClient.PackageKey(dep.Package)) > 1) {
         return new DraftProblem(DraftProblemKind.DuplicateDependency);
       }
 
@@ -798,7 +794,7 @@ public static partial class PackageDraftChecks {
   public static string? Document(JsonObject json) {
     try {
       string toml = PackageFileStore.SerializeToml(json);
-      _ = PackageFile.Parse(Encoding.UTF8.GetBytes(toml));
+      _ = LipClient.ParsePackageFile(Encoding.UTF8.GetBytes(toml));
       return null;
     }
     catch (LipException ex) {
@@ -969,13 +965,13 @@ public static class InstallPrediction {
   public static Prediction Dependency(
       DependencyDraft dep, SemVersion game, SemVersion? loader, PackageLookup lookup) {
     if (GameSetup.IsGameId(dep.Id)) {
-      GameVersion gv = Versions.ParseGame(game.ToString())
+      GameVersion gv = LipClient.ParseGameVersion(game.ToString())
           ?? new GameVersion(
               game.ToString(),
               $"{game.Major}.{game.Minor}.{game.Patch}",
               game.IsPrerelease ? game.ToString() : null,
               "windows");
-      return Versions.GameSatisfies(gv, dep.Range)
+      return gv.Satisfies(dep.Range)
           ? new Prediction(dep.Package, PredictionOutcome.Installs, PredictionReason.GameInRange, dep.Range)
           : new Prediction(dep.Package, PredictionOutcome.Fails, PredictionReason.GameOutOfRange, dep.Range);
     }
@@ -985,7 +981,7 @@ public static class InstallPrediction {
         return new Prediction(dep.Package, PredictionOutcome.Fails, PredictionReason.NoLoader);
       }
 
-      if (!Versions.Satisfies(loader.ToString(), dep.Range)) {
+      if (!LipClient.Satisfies(loader.ToString(), dep.Range)) {
         return new Prediction(
             dep.Package, PredictionOutcome.Fails, PredictionReason.LoaderOutOfRange, dep.Range);
       }
@@ -994,7 +990,7 @@ public static class InstallPrediction {
         DetailVersion? ver = detail.Versions.FirstOrDefault(
             v => string.Equals(v.Version, loader.ToString(), StringComparison.Ordinal));
         if (ver is not null) {
-          GameVersion gvLoader = Versions.ParseGame(game.ToString())
+          GameVersion gvLoader = LipClient.ParseGameVersion(game.ToString())
               ?? new GameVersion(
                   game.ToString(),
                   $"{game.Major}.{game.Minor}.{game.Patch}",
@@ -1017,7 +1013,7 @@ public static class InstallPrediction {
 
     string variant = DependencyChecks.Variant(dep.Package);
     IReadOnlyList<SemVersion> versions = lookup.VersionsOf(variant);
-    List<SemVersion> inRange = [.. versions.Where(v => Versions.Satisfies(v.ToString(), dep.Range))];
+    List<SemVersion> inRange = [.. versions.Where(v => LipClient.Satisfies(v.ToString(), dep.Range))];
     if (inRange.Count == 0) {
       return new Prediction(dep.Package, PredictionOutcome.Fails, PredictionReason.NoVersionInRange);
     }
@@ -1028,7 +1024,7 @@ public static class InstallPrediction {
           inRange[0].ToString());
     }
 
-    GameVersion gv2 = Versions.ParseGame(game.ToString())
+    GameVersion gv2 = LipClient.ParseGameVersion(game.ToString())
         ?? new GameVersion(
             game.ToString(),
             $"{game.Major}.{game.Minor}.{game.Patch}",

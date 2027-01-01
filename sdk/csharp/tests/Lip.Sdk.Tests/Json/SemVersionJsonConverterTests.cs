@@ -5,7 +5,7 @@ namespace Lip.Sdk.Tests.Json;
 
 public class SemVersionJsonConverterTests {
   private static readonly JsonSerializerOptions _options = new() {
-    Converters = { new Sdk.Json.SemVersionJsonConverter() }
+    Converters = { new Sdk.Internal.Json.SemVersionJsonConverter() }
   };
 
   [Fact]

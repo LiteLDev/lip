@@ -1,8 +1,5 @@
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk;
-using Lip.Sdk.Ids;
-using Lip.Sdk.PackageFile;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
@@ -27,10 +24,10 @@ public class PkgInitCommand(LipWorkspace workspace, IUserInteraction userInterac
 
     string id = await _userInteraction.AskValid(
         "the package id of the package (a Go module path, e.g. github.com/owner/repo)",
-        answer => Ids.IsValidId(answer)
+        answer => LipClient.IsValidId(answer)
             ? null
             : $"'{answer}' is not a valid package id (expected a Go module path like github.com/owner/repo).");
-    await PackageFile.InitAsync(_workspace.WorkspaceRoot, new InitOptions(id), cancellationToken);
+    await LipClient.InitPackageAsync(_workspace.WorkspaceRoot, new InitOptions(id), cancellationToken);
     await _userInteraction.PrintSuccess("Created lip.toml.");
     return 0;
   }
