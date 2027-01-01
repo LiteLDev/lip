@@ -46,7 +46,7 @@ public class GithubProxyTest {
         cases.put("", true);
         cases.put("https://example.com/", true);
         cases.put("https://gh-proxy.org/https://github.com", true);
-        cases.put("socks5://127.0.0.1:1080", true);
+        cases.put("socks5://127.0.0.1:1080", false);
         cases.put("example.com", false);
         cases.put("/home/user/proxy", false);
         cases.put("C:\\proxy", false);

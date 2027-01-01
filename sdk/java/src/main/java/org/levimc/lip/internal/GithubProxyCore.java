@@ -5,6 +5,8 @@ import java.net.URISyntaxException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import okhttp3.HttpUrl;
+
 import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 
@@ -13,7 +15,11 @@ public final class GithubProxyCore {
     /** What {@link #normalize} gives for a blank value. */
     public static final String DEFAULT = "https://gh-proxy.org/https://github.com";
 
-    private static final Pattern URI_SYNTAX = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*");
+    /** The characters that a URI (RFC 3986) may hold. */
+    private static final Pattern URI_TEXT = Pattern.compile("[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*");
+    /** The start of an http or https URL with a host, as config.schema.toml says it. */
+    private static final Pattern HTTP_URL = Pattern.compile(
+            "[Hh][Tt][Tt][Pp][Ss]?://([^/?#@]*@)?(\\[[0-9A-Fa-f:.]+\\]|[^/?#@:\\[\\]]+)(:[0-9]*)?([/?#]|\\z)");
     private static final Pattern SCHEME = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:");
     private static final String[] ENDINGS = {"/https://github.com", "/github.com"};
 
@@ -23,17 +29,9 @@ public final class GithubProxyCore {
     public static String normalize(String raw) throws LipException {
         String trimmed = raw == null ? "" : raw.trim();
         if (trimmed.isEmpty()) return DEFAULT;
-        URI u;
-        try {
-            u = new URI(trimmed);
-        } catch (URISyntaxException e) {
-            throw invalid();
-        }
-        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
-        if (!u.isAbsolute() || u.getRawAuthority() == null || hostOfAuthority(u.getRawAuthority()).isEmpty()
-                || !(scheme.equals("http") || scheme.equals("https"))) {
-            throw invalid();
-        }
+        if (!isValid(trimmed)) throw invalid();
+        URI u = URI.create(trimmed);
+        String scheme = u.getScheme().toLowerCase(Locale.ROOT);
         String path = u.getRawPath() == null ? "" : u.getRawPath();
         int end = path.length();
         while (end > 0 && path.charAt(end - 1) == '/') end--;
@@ -47,30 +45,17 @@ public final class GithubProxyCore {
         return new LipException(ErrorCodes.ERR_PKG_INVALID_GITHUB_PROXY, ErrorCodes.ERR_PKG_INVALID_GITHUB_PROXY);
     }
 
-    private static String hostOfAuthority(String authority) {
-        String host = authority.substring(authority.lastIndexOf('@') + 1);
-        boolean ipv6 = host.startsWith("[");
-        int end = ipv6 ? host.indexOf(']') : -1;
-        if (ipv6 && end < 2) return "";
-        int colon = ipv6 ? (host.length() > end + 1 ? end + 1 : -1) : host.lastIndexOf(':');
-        if (colon < 0) return host;
-        if (host.charAt(colon) != ':') return "";
-        String port = host.substring(colon + 1);
-        for (int i = 0; i < port.length(); i++) if (port.charAt(i) < '0' || port.charAt(i) > '9') return "";
-        return host.substring(0, colon);
-    }
-
+    /** Whether {@code value} is a valid github_proxy: empty, or an http or https URL with a host. */
     public static boolean isValid(String value) {
-        return value != null && (value.isEmpty() || isUri(value));
-    }
-
-    public static boolean isUri(String value) {
-        if (value == null || !URI_SYNTAX.matcher(value).matches()) return false;
+        if (value == null) return false;
+        if (value.isEmpty()) return true;
+        if (!URI_TEXT.matcher(value).matches() || !HTTP_URL.matcher(value).lookingAt()) return false;
         try {
-            return new URI(value).isAbsolute();
+            new URI(value);
         } catch (URISyntaxException e) {
             return false;
         }
+        return HttpUrl.parse(value) != null; // what OkHttp refuses could not be requested
     }
 
     /** Names the proxy {@code value} in a message without its path and credentials. */
