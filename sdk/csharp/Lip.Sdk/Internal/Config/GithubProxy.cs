@@ -15,8 +15,8 @@ internal sealed class InvalidGithubProxyException : FormatException {
   public string Value { get; }
 }
 
-/// The `github_proxy` configuration key (protocol/config.toml.5.scd, "User configuration"): a URI
-/// that a GitHub request is sent through, as the URI followed by the whole URL of the request; an
+/// The `github_proxy` configuration key (protocol/config.toml.5.scd, "User configuration"): an http
+/// or https URL that a GitHub request is sent through, as that URL followed by the whole URL of the request; an
 /// empty or absent one is no proxy.
 internal static partial class GithubProxyHelper {
   /// The automatic proxy (protocol/config.toml.5.scd, "User configuration"): the proxy that the
@@ -30,31 +30,28 @@ internal static partial class GithubProxyHelper {
   /// URL of a request without its host still works.
   private static readonly string[] _endings = ["/https://github.com", "/github.com"];
 
-  /// The syntax of a URI (RFC 3986) as the format "uri" of config.schema.toml checks it: a
-  /// scheme, then ':' and the rest, of the characters that a URI may hold.
-  [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$")]
-  private static partial Regex UriSyntax();
+  /// The characters that a URI (RFC 3986) may hold.
+  [GeneratedRegex(@"^[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*\z")]
+  private static partial Regex UriText();
+
+  /// An http or https URL with a host, as config.schema.toml says it.
+  [GeneratedRegex(@"^[Hh][Tt][Tt][Pp][Ss]?://([^/?#@]*@)?(\[[0-9A-Fa-f:.]+\]|[^/?#@:\[\]]+)(:[0-9]*)?([/?#]|\z)")]
+  private static partial Regex HttpUrl();
 
   /// Validates and normalises a GitHub proxy that a user typed into a settings page, as the
   /// launchers do: white space around it is trimmed; an empty value selects Default (the
-  /// settings' "restore the default"); otherwise it must be an absolute http or https URL with a
-  /// host, written with "://" and valid as github_proxy (IsValid), and its path loses its
-  /// trailing '/'s. Anything else throws InvalidGithubProxyException.
+  /// settings' "restore the default"); otherwise it must be valid as github_proxy (IsValid), and its
+  /// path loses its trailing '/'s. Anything else throws InvalidGithubProxyException.
   ///
-  /// It is a launcher's input rule, stricter than github_proxy: it accepts no empty value, which
-  /// in config.toml sends the GitHub requests directly. A program that writes config.toml
-  /// validates with IsValid instead.
+  /// It is a launcher's input rule: it accepts no empty value, which in config.toml sends the
+  /// GitHub requests directly. A program that writes config.toml validates with IsValid instead.
   public static string Normalize(string raw) {
     string trimmed = raw.Trim();
     if (trimmed.Length == 0) {
       return Default;
     }
 
-    if (!IsValid(trimmed) || !trimmed.Contains("://", StringComparison.Ordinal)
-        || !Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri) || uri.IsFile || uri.IsUnc
-        || uri.Host.Length == 0
-        || !(uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
-            || uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))) {
+    if (!IsValid(trimmed)) {
       throw new InvalidGithubProxyException(raw);
     }
 
@@ -71,11 +68,12 @@ internal static partial class GithubProxyHelper {
     return trimmed[..pathStart] + path.TrimEnd('/') + rest;
   }
 
-  /// Whether a string is a valid value of github_proxy (config.schema.toml): empty, or a URI. A
-  /// Windows or Unix path is not one.
+  /// Whether a string is a valid value of github_proxy (config.schema.toml): empty, or an http or
+  /// https URL with a host.
   public static bool IsValid(string value) =>
       value.Length == 0
-      || (UriSyntax().IsMatch(value) && Uri.TryCreate(value, UriKind.Absolute, out _));
+      || (UriText().IsMatch(value) && HttpUrl().IsMatch(value)
+          && Uri.TryCreate(value, UriKind.Absolute, out _));
 
   /// The URL of a GitHub request to url sent through proxy; null when no proxy applies: the
   /// proxy is null or empty, the request is not a GitHub request (an HTTPS request whose host is

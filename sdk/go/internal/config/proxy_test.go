@@ -47,7 +47,7 @@ func TestIsValidGithubProxy(t *testing.T) {
 		"":                     true,
 		"https://example.com/": true,
 		"https://gh-proxy.org/https://github.com": true,
-		"socks5://127.0.0.1:1080":                 true,
+		"socks5://127.0.0.1:1080":                 false,
 		"example.com":                             false,
 		"/home/user/proxy":                        false,
 		`C:\proxy`:                                false,

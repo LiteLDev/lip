@@ -113,7 +113,8 @@ public class GithubProxyTests {
   [InlineData("C:\\proxy", false)]
   [InlineData("/proxy", false)]
   [InlineData("not a uri", false)]
-  public void IsValid_EmptyOrAUri(string value, bool expected) {
+  [InlineData("socks5://127.0.0.1:1080", false)]
+  public void IsValid_EmptyOrAnHttpUrl(string value, bool expected) {
     Assert.Equal(expected, GithubProxy.IsValid(value));
   }
 }
