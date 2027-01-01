@@ -149,6 +149,11 @@ IF `Host.config.githubProxy` is neither empty nor a valid `github_proxy`, THEN t
 - **WHEN** the host creates a `Lip`
 - **THEN** creating it fails with `ERR_PKG_INVALID_GITHUB_PROXY`
 
+#### Scenario: A proxy that is no HTTP URL
+- **GIVEN** a `Host.config` whose `githubProxy` is `socks5://127.0.0.1:1080`
+- **WHEN** the host creates a `Lip`
+- **THEN** creating it fails with `ERR_PKG_INVALID_GITHUB_PROXY`
+
 ### Requirement: REQ-CLI-001 Stream Separation and Exit Status
 WHEN any `lip` command executes, the `lip` CLI SHALL write command results exclusively to `stdout`, write user-facing diagnostics and errors exclusively to `stderr`, and exit with `0` on success or a documented non-zero status code per `lip(1)` on failure.
 

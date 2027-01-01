@@ -82,9 +82,10 @@ public class ConfigStoreTests {
   [InlineData("format = 4\ngithub_proxy = [\"unclosed\"\n")]
   [InlineData("format = 4\nformat = 4\n")]
   [InlineData("[[format]]\n")]
-  // config.schema.toml: github_proxy is empty or has the format "uri".
+  // config.schema.toml: github_proxy is empty or an http or https URL with a host.
   [InlineData("format = 4\ngithub_proxy = \"example.com/mirror\"\n")]
   [InlineData("format = 4\ngithub_proxy = \"https://example.com/a b\"\n")]
+  [InlineData("format = 4\ngithub_proxy = \"socks5://127.0.0.1:1080\"\n")]
   public async Task Get_InvalidFile_PrintsErrorAndReturnsDefault(string toml) {
     // Arrange
     (_, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
@@ -130,7 +131,7 @@ public class ConfigStoreTests {
     Assert.Equal("https://new.com", await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken));
   }
 
-  /// config.schema.toml: github_proxy has the format "uri", so a value that is not a URI would
+  /// config.schema.toml: github_proxy is an http or https URL with a host, so another value would
   /// make config.toml invalid.
   [Theory]
   [InlineData("true")]
@@ -140,7 +141,9 @@ public class ConfigStoreTests {
   [InlineData(@"C:\mirror")]
   [InlineData("https://example.com/a b")]
   [InlineData("https://example.com/\"x\"")]
-  public async Task Set_NotAUri_FailsAndChangesNothing(string value) {
+  [InlineData("socks5://127.0.0.1:1080")]
+  [InlineData("https://")]
+  public async Task Set_NotAnHttpUrl_FailsAndChangesNothing(string value) {
     // Arrange
     string configPath = GetConfigPath();
     const string original = "format = 4\ngithub_proxy = \"https://proxy.com\"\n";
@@ -157,7 +160,7 @@ public class ConfigStoreTests {
   [InlineData("https://example.com/")]
   [InlineData("http://127.0.0.1:8080/github/")]
   [InlineData("https://user:t0k%20en@example.com/a?b=c#d")]
-  public async Task Set_Uri_ReadsBackAsTheString(string value) {
+  public async Task Set_HttpUrl_ReadsBackAsTheString(string value) {
     // Arrange
     (_, _, ConfigStore service) = Create([]);
 

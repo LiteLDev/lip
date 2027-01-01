@@ -129,7 +129,7 @@ network:
     - "https://github.com:443/LiteLDev/lip.git/info/refs?service=git-upload-pack"  # lip-tui(1), "GitHub reachability"
     - "https://github.com:443/LiteLDev/lip/releases/download/*"   # host (lip); lip-self-update(1), "Terms"
     - "https://*.githubusercontent.com:443/*"                      # config.toml(5), "User configuration" (redirects of downloads)
-    - "https://<github_proxy>/<GitHub-URL>"                        # config.toml(5), "User configuration" (user-configured, any host/scheme)
+    - "https://<github_proxy>/<GitHub-URL>"                        # config.toml(5), "User configuration" (user-configured: any host, http or https)
     - "https://gh-proxy.org:443/https://github.com/*"              # config.toml(5), automatic proxy (mainland China)
     # Mojang / Microsoft
     - "https://www.minecraft.net:443/bedrockdedicatedserver/bin-win/*"    # host (lip); lip-package(7), "The server"
