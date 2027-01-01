@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using Lip.Sdk.Json;
+using Lip.Sdk.Internal.Json;
 
 namespace Lip.Sdk.Tests.Json;
 

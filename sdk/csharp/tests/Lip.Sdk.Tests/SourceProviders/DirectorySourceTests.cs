@@ -1,7 +1,7 @@
 using System.IO.Abstractions;
 using System.Net.Sockets;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Sources;
 using Lip.Sdk.Tests.Infrastructure;
 
 namespace Lip.Sdk.Tests.SourceProviders;

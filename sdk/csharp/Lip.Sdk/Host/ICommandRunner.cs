@@ -1,4 +1,4 @@
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// Runs hook commands in a workspace for the SDK (protocol/lip-sdk.3.scd, "Host interfaces";
 /// protocol/lip-workspace.7.scd, "Running programs").

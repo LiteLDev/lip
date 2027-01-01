@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Flurl;
 using Lip.Cli.Host;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Infrastructure;
@@ -219,7 +218,7 @@ public sealed class SelfUpdater {
       [.. refNames
           .Where(name => name.StartsWith(VersionTagRefPrefix, StringComparison.Ordinal))
           .Select(name => name[VersionTagRefPrefix.Length..])
-          .Where(tag => Versions.Parse(tag) is not null)
+          .Where(tag => LipClient.ParseVersion(tag) is not null)
           .Select(tag => new LipRelease(SemVersion.Parse(tag, SemVersionStyles.Strict)))];
 
   /// The URL of the asset of the release of version.

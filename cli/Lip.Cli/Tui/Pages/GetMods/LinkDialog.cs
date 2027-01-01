@@ -2,9 +2,6 @@ using Lip.Cli.Host;
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Ids;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
@@ -60,11 +57,11 @@ public sealed class LinkDialog : Dialog {
     _started = true;
     CatalogClient catalog = Context.Catalog;
     string path = _link.ModulePath;
-    string key = Ids.PackageKey(path);
+    string key = LipClient.PackageKey(path);
     Context.Background(
         async () => {
           CatalogIndex index = await catalog.LoadAsync(refresh: false);
-          Package? mod = index.Packages.FirstOrDefault(p => Ids.PackageKey(p.Identifier) == key);
+          Package? mod = index.Packages.FirstOrDefault(p => LipClient.PackageKey(p.Identifier) == key);
           Detail? detail = null;
           if (mod is not null) {
             try {
@@ -157,9 +154,9 @@ public sealed class LinkDialog : Dialog {
     string? linkVersion = _link.Version.Length == 0 ? null : _link.Version;
     string? version = linkVersion ?? _detail?.Latest?.Version;
     if (_detail?.Versions.FirstOrDefault(v => v.Version == version) is { } dv
-        && dv.Variants.TryGetValue(_link.Variant, out IReadOnlyList<Entry>? entries)) {
+        && dv.Variants.TryGetValue(_link.Variant, out IReadOnlyList<CatalogEntry>? entries)) {
       Dictionary<string, string> all = new(StringComparer.OrdinalIgnoreCase);
-      foreach (Entry e in entries.Where(e => e.Side == "server")) {
+      foreach (CatalogEntry e in entries.Where(e => e.Side == "server")) {
         foreach ((string id, string range) in e.Deps) {
           if (!id.StartsWith('@')) {
             all.TryAdd(id, range);
@@ -234,7 +231,7 @@ public sealed class LinkDialog : Dialog {
     LipWorkspace client = context.Client;
     context.RunOperation(
         title,
-        async ct => await client.OpenEngine().GameAsync(ct),
+        async ct => await client.Lip.GameAsync(client.WorkspaceRoot, ct),
         game => {
           if (game is null && !setsUp) {
             context.Confirm(
@@ -247,13 +244,14 @@ public sealed class LinkDialog : Dialog {
               title,
               async run => {
                 if (run.DryRun) {
-                  return PlanOutcome.Of(await run.Engine.PlanAsync([package], update: false, run.Token));
+                  return PlanOutcome.Of(await run.Lip.PlanAsync(
+                      run.Workspace, [package], update: false, run.Token));
                 }
 
                 LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
                 try {
-                  await run.Engine.InstallAsync(
-                      [package], new OperationOptions(), run.Token);
+                  await run.Lip.InstallAsync(
+                      run.Workspace, [package], new OperationOptions(), run.Token);
                   return PlanOutcome.Empty;
                 }
                 finally {

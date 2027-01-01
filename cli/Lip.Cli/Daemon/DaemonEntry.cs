@@ -5,8 +5,6 @@ using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
-using Lip.Sdk;
-using Lip.Sdk.Ids;
 using Spectre.Console;
 
 namespace Lip.Cli.Daemon;
@@ -18,7 +16,7 @@ public static class DaemonEntry {
   public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(10);
 
   // Read by .NET for the proxy of the process, which the daemon takes from each client instead
-  // (Lip.Sdk.Host.HostProxy).
+  // (Host.EnvironmentProxy).
   private static readonly string[] _proxyVariables = [
     "http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY",
     "no_proxy", "NO_PROXY",
@@ -103,13 +101,13 @@ public static class DaemonEntry {
       IsOpenFile(arguments) ? Path.GetFullPath(arguments[1], workingDirectory) : null;
 
   private static DeepLink? LinkOf(string[] arguments) =>
-      IsLink(arguments) ? Ids.ParseLink(arguments[1]) : null;
+      IsLink(arguments) ? LipClient.ParseLink(arguments[1]) : null;
 
   public static async Task<int> RunLink(string[] args) {
     string? failure = null;
     DeepLink? link = null;
     try {
-      link = Ids.ParseLink(args[1]);
+      link = LipClient.ParseLink(args[1]);
     }
     catch (LipException ex) {
       failure = $"lip cannot open the link '{args[1]}': {ex.Message}";

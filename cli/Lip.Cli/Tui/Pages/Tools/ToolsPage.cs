@@ -5,9 +5,6 @@ using Lip.Cli.Infrastructure;
 using Lip.Cli.Modules.Modpack;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
@@ -199,7 +196,7 @@ public sealed class ToolsPage : Page {
 
   private static ServerStatus HasServer(
       IFileSystem fs, string workspace, ServerStatus? known) {
-    string path = fs.Path.Join(workspace, PackageFile.StateFileName);
+    string path = fs.Path.Join(workspace, LipClient.StateFileName);
     IFileInfo file = fs.FileInfo.New(path);
     (DateTime, long)? written = file.Exists ? (file.LastWriteTimeUtc, file.Length) : null;
     if (known is { } status && status.Workspace == workspace && status.Written == written) {
@@ -208,7 +205,7 @@ public sealed class ToolsPage : Page {
 
     bool server;
     try {
-      StateFile? state = written is null ? null : PackageFile.ReadState(workspace);
+      StateFile? state = written is null ? null : LipClient.ReadState(workspace);
       server = state is { Side: "server", Game: not null };
     }
     catch (Exception ex) when (ex is not OperationCanceledException) {
@@ -259,7 +256,7 @@ public sealed class ToolsPage : Page {
     LipWorkspace client = Context.Client;
     Context.RunOperation(
         ToolsText.Migrate,
-        ct => PackageFile.MigrateAsync(
+        ct => LipClient.MigratePackageAsync(
             client.WorkspaceRoot, new DialogAsker(client.UserInteraction), ct),
         done => {
           LoadStatus();
@@ -276,8 +273,8 @@ public sealed class ToolsPage : Page {
     _opening = true;
     Context.Background(
         async () => {
-          StateFile? state = PackageFile.ReadState(workspace);
-          if (state?.Game is not { } rec || Versions.ParseGame(rec.Build) is not { } g) {
+          StateFile? state = LipClient.ReadState(workspace);
+          if (state?.Game is not { } rec || LipClient.ParseGameVersion(rec.Build) is not { } g) {
             throw new LipException(
                 ErrorCodes.PkgGameVersionUnsupported,
                 "This workspace has no game installed by lip.");

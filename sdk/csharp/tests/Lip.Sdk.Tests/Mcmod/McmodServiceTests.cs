@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -17,7 +17,7 @@ public class McmodServiceTests {
   private const string Lib = "example.com/lib";
   private const string App = "example.com/app";
 
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   private readonly WorkspaceHarness _ws = new();
 
@@ -56,7 +56,7 @@ public class McmodServiceTests {
     AddLib("1.0.0");
 
     // Act
-    await _ws.Service.Install([Lib], new OperationOptions());
+    await _ws.Service.Install([Lib], new McmodOperationOptions());
 
     // Assert
     Assert.Equal("win-x64", (await _ws.Lock()).Platform);
@@ -586,7 +586,7 @@ public class McmodServiceTests {
     AddLinuxWorkspace(source);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.List();
+    IReadOnlyList<McmodInstalledPackage> packages = await _ws.List();
     LockFile lockFile = (await _ws.LockStore.Load(_ws.Root))!;
 
     // Assert: the server is the game, of the build linux, which the host installed.
@@ -1612,7 +1612,7 @@ public class McmodServiceTests {
     await _ws.Service.Install([App, "example.com/var#a"], _options);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.List();
+    IReadOnlyList<McmodInstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Equal(

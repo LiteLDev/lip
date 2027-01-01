@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Lip.Sdk.Entities;
-using Lip.Sdk.Migration.PackageManifests;
+using Lip.Sdk.Internal.Entities;
+using Lip.Sdk.Internal.Migration.PackageManifests;
 
 namespace Lip.Sdk.Tests.Migration.PackageManifests;
 
@@ -10,8 +10,8 @@ public class PackageManifestMigrationTests {
     PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     Converters =
       {
-            new Sdk.Json.SemVersionJsonConverter(),
-            new Sdk.Json.GlobListJsonConverter()
+            new Sdk.Internal.Json.SemVersionJsonConverter(),
+            new Sdk.Internal.Json.GlobListJsonConverter()
         }
   };
 

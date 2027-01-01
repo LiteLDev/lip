@@ -2,9 +2,7 @@ using System.IO.Abstractions;
 using System.Text.Json;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk;
-using Lip.Sdk.Host;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 
 namespace Lip.Cli.Tests.Host;
@@ -46,13 +44,15 @@ public class ServerRunTests : IDisposable {
     Directory.CreateDirectory(_root);
     _ui.Setup(u => u.PrintInfo(It.IsAny<string>())).Returns(Task.CompletedTask);
     _ui.Setup(u => u.PrintWarning(It.IsAny<string>())).Returns(Task.CompletedTask);
-    HostServices host = new(
-        Invocation.Current.Environment,
+    LipHost host = new(
+        Invocation.Current.Environment.ForSdk,
+        LipClients.Profile,
         CommandRunner: new CommandRunner(),
         Reporter: new UserInteractionReporter(_ui.Object),
-        Confirmer: new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root),
-        ConfigProvider: new TomlConfigProvider(_fs, _ui.Object, LipDirectories.Config));
-    _client = new LipWorkspace(_fs, _ui.Object, host, _root);
+        Confirmer: new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root));
+    _client = new LipWorkspace(
+        _fs, _ui.Object, host, _root,
+        new ConfigStore(_fs, _ui.Object, LipDirectories.Config, _root));
   }
 
   public void Dispose() {
@@ -66,9 +66,9 @@ public class ServerRunTests : IDisposable {
   private string ServerPath =>
       Path.Join(_root, _linux ? "bedrock_server" : "bedrock_server_mod.exe");
 
-  private string LockPath => Path.Join(_root, PackageFile.LockFileName);
+  private string LockPath => Path.Join(_root, LipClient.LockFileName);
 
-  private string JournalPath => Path.Join(_root, PackageFile.JournalFileName);
+  private string JournalPath => Path.Join(_root, LipClient.JournalFileName);
 
   private string ServerLockPath => ServerLock.GetPath(_fs, _root);
 
@@ -119,7 +119,7 @@ public class ServerRunTests : IDisposable {
       platform = Platform,
       packages,
     });
-    File.WriteAllText(Path.Join(_root, PackageFile.StateFileName), json);
+    File.WriteAllText(Path.Join(_root, LipClient.StateFileName), json);
     return Task.CompletedTask;
   }
 
@@ -360,7 +360,7 @@ public class ServerRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
 
     // Act & Assert
-    await Assert.ThrowsAsync<Lip.Sdk.LipException>(Run);
+    await Assert.ThrowsAsync<LipException>(Run);
     Assert.Empty(_started);
   }
 

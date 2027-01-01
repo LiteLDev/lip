@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Cli.Modules.ServerFiles;
-using Lip.Sdk;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
@@ -32,7 +31,7 @@ internal sealed record PropertyEntry(
     IReadOnlyList<string> Comment,
     PropertyType Type);
 
-/// server.properties backed by Lip.Sdk.ServerFiles.ServerFiles.ParseProperties and ServerProperties.
+/// server.properties backed by ServerFiles.ParseProperties and ServerProperties.
 internal sealed class PropertiesFile : GameFile {
   public const string FileName = "server.properties";
 
@@ -111,7 +110,7 @@ internal sealed class PropertiesFile : GameFile {
 }
 
 /// allowlist.json or permissions.json: delegates player add/remove edits to
-/// Lip.Sdk.ServerFiles.ServerFiles.AddPlayer and ServerFiles.RemovePlayer.
+/// ServerFiles.AddPlayer and ServerFiles.RemovePlayer.
 internal sealed class PlayerListFile : GameFile {
   public const string AllowlistFileName = "allowlist.json";
   public const string PermissionsFileName = "permissions.json";
@@ -155,13 +154,13 @@ internal sealed class PlayerListFile : GameFile {
 
   public override bool Dirty => _current != _saved;
 
-  /// Adds or updates a player via Lip.Sdk.ServerFiles.ServerFiles.AddPlayer.
+  /// Adds or updates a player via ServerFiles.AddPlayer.
   public void AddPlayer(Player player) {
     _current = ServerFiles.AddPlayer(_current, ListKind, player);
     _players = JsonNode.Parse(_current)!.AsArray();
   }
 
-  /// Removes a player via Lip.Sdk.ServerFiles.ServerFiles.RemovePlayer.
+  /// Removes a player via ServerFiles.RemovePlayer.
   public void RemovePlayer(string nameOrXuid) {
     _current = ServerFiles.RemovePlayer(_current, ListKind, nameOrXuid);
     _players = JsonNode.Parse(_current)!.AsArray();

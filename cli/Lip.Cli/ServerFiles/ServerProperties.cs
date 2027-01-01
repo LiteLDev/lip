@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lip.Sdk;
 
 namespace Lip.Cli.Modules.ServerFiles;
 
@@ -85,7 +84,7 @@ internal sealed class ServerProperty {
   public bool Changed => Value != Original;
 }
 
-/// Parsed server.properties document (protocol/lip-sdk.3.scd, "serverfiles").
+/// Parsed server.properties document (protocol/lip-tui.1.scd, "Configuration").
 public sealed partial class ServerProperties {
   internal const string FileName = "server.properties";
 

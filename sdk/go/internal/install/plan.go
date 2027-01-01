@@ -3,8 +3,8 @@ package install
 import (
 	"encoding/json"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )

@@ -10,9 +10,7 @@ using System.Text.Json;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tests.Infrastructure;
-using Lip.Sdk.Host;
 using Moq;
-using GameVersion = Lip.Sdk.Versions.GameVersion;
 
 namespace Lip.Cli.Tests.Host;
 
@@ -54,8 +52,8 @@ public sealed class ServerDownloadTests : IDisposable {
   private static CancellationToken Token => TestContext.Current.CancellationToken;
 
   private Task Install(CancellationToken? token = null, IFileSystem? fs = null) {
-    GameVersion game = Versions.ParseGame(Build)!;
-    FileDownloader downloader = new(_ui.Object, environment: new RootedEnvironment(_root, _server));
+    GameVersion game = LipClient.ParseGameVersion(Build)!;
+    FileDownloader downloader = new(_ui.Object, environment: RootedEnvironment.At(_root, _server));
     BdsGameProvider provider = new(
         fs ?? new FileSystem(), _ui.Object, downloader,
         listBuilds: (_, _) => Task.FromResult<IReadOnlyList<GameVersion>>([game]));
@@ -305,8 +303,8 @@ public sealed class ServerDownloadTests : IDisposable {
   public async Task Install_TwiceAtOnce_BothSucceed() {
     Rendezvous together = new(2);
     _server.Before = (_, ct) => together.Arrive(ct);
-    FileDownloader downloader = new(_ui.Object, environment: new RootedEnvironment(_root, _server));
-    GameVersion game = Versions.ParseGame(Build)!;
+    FileDownloader downloader = new(_ui.Object, environment: RootedEnvironment.At(_root, _server));
+    GameVersion game = LipClient.ParseGameVersion(Build)!;
     BdsGameProvider provider = new(
         new FileSystem(), _ui.Object, downloader,
         listBuilds: (_, _) => Task.FromResult<IReadOnlyList<GameVersion>>([game]));
@@ -324,7 +322,7 @@ public sealed class ServerDownloadTests : IDisposable {
   [Fact]
   public async Task DownloadFile_WritesTheBodyBeforeValidating() {
     _server.Body = s_large.Value.Zip;
-    FileDownloader downloader = new(_ui.Object, environment: new RootedEnvironment(_root, _server));
+    FileDownloader downloader = new(_ui.Object, environment: RootedEnvironment.At(_root, _server));
     string target = Path.Join(_root, "file.bin");
     byte[]? seen = null;
 

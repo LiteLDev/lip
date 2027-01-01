@@ -1,11 +1,11 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Entities;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Compat;
-using Lip.Sdk.Migration.PackageManifests;
+using Lip.Sdk.Internal.Entities;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Compat;
+using Lip.Sdk.Internal.Migration.PackageManifests;
 using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;
@@ -463,7 +463,7 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Hooks hooks = Assert.Single(ToothCompat.Derive(manifest, _serverWin).Variants[""]).Hooks;
+    EntryHooks hooks = Assert.Single(ToothCompat.Derive(manifest, _serverWin).Variants[""]).Hooks;
 
     // Assert
     Assert.Equal(["pre"], hooks.PreInstall);
@@ -790,7 +790,7 @@ public class ToothCompatTests {
     };
 
     // Act
-    Hooks converted = ToothCompat.ConvertScripts(scripts);
+    EntryHooks converted = ToothCompat.ConvertScripts(scripts);
 
     // Assert
     Assert.Equal(["pre"], converted.PreInstall);

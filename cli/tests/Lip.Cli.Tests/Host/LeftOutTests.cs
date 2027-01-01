@@ -4,16 +4,13 @@ using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tests.Tui;
-using Lip.Sdk;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 
 namespace Lip.Cli.Tests.Host;
 
 /// lip names the packages that a setup leaves out and asks the user whether to uninstall them,
-/// from Engine.PlanSetupAsync / Engine.PlanAsync (protocol/lip-setup.1.scd, "Setting up";
+/// from LipClient.PlanSetupAsync / LipClient.PlanAsync (protocol/lip-setup.1.scd, "Setting up";
 /// protocol/lip-install.1.scd, "Setting up"; protocol/lip-sdk.3.scd, "Workspace setup").
 public class LeftOutTests {
   private static readonly SetupPlan _leftOut = new([], ["example.com/alpha"]);
@@ -37,7 +34,7 @@ public class LeftOutTests {
           new StateGame("1.26.60.6", "windows"),
           [
             .. packages.Select(p => new StatePackage(
-                PackageFile.Parse(Encoding.UTF8.GetBytes(
+                LipClient.ParsePackageFile(Encoding.UTF8.GetBytes(
                     $"format = 4\nid = \"{p.Id}\"\nversion = \"1.0.0\"\n"
                     + "[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n")),
                 p.Variant,
@@ -157,10 +154,10 @@ public class LeftOutTests {
     LipWorkspace client = TuiHarness.CreateWorkspace(
         fs, _ui.Object, null, root, transport: transport);
     CancellationToken token = TestContext.Current.CancellationToken;
-    using (Lip.Sdk.Infrastructure.SdkTestHooks.Use(fs)) {
-      Engine engine = client.OpenEngine();
+    using (Lip.Sdk.Internal.Infrastructure.SdkTestHooks.Use(fs)) {
+      LipClient lip = await client.ConfiguredLipAsync(TestContext.Current.CancellationToken);
       await LipClients.ConfirmLeftOutAsync(
-          client, engine, new SetupRequest(null, "windows", false, null, []), token);
+          client, lip, new SetupRequest(null, "windows", false, null, []), token);
     }
 
     return Volatile.Read(ref requests);

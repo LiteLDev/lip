@@ -1,4 +1,4 @@
-using Lip.Sdk.Config;
+using Lip.Sdk.Internal.Config;
 
 namespace Lip.Sdk.Tests.Config;
 

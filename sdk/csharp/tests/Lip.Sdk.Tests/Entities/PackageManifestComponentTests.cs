@@ -1,4 +1,4 @@
-using Lip.Sdk.Entities;
+using Lip.Sdk.Internal.Entities;
 using Semver;
 
 namespace Lip.Sdk.Tests.Entities;

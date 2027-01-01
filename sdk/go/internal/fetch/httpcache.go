@@ -13,9 +13,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
 	"github.com/LiteLDev/lip/sdk/go/internal/githubproxy"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
 	"github.com/LiteLDev/lip/sdk/go/internal/par"
 )
 
@@ -58,11 +59,7 @@ func NewHTTPCache(root string, r host.Reporter) *HTTPCache {
 
 // DefaultHTTPCache returns the cache at dirs.CacheDir(env), reporting to r.
 func DefaultHTTPCache(env host.Environment, r host.Reporter) *HTTPCache {
-	app := "lip"
-	if env != nil && strings.TrimSpace(env.AppName()) != "" {
-		app = strings.TrimSpace(env.AppName())
-	}
-	return &HTTPCache{Root: dirs.CacheDir(env), Reporter: r, AppName: app}
+	return &HTTPCache{Root: dirs.CacheDir(env), Reporter: r, AppName: hostenv.AppName(env)}
 }
 
 // HTTPKey is CacheKeys.Http: "http-" + the lowercase hex SHA-256 of the

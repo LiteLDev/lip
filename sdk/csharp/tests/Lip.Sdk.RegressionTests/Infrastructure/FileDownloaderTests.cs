@@ -1,6 +1,6 @@
 using System.IO.Abstractions;
 using Flurl;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Moq;
 
 namespace Lip.Sdk.RegressionTests.Infrastructure;

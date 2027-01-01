@@ -20,9 +20,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
-	"github.com/LiteLDev/lip/sdk/go/internal/hosttest"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/report"
 )
 
@@ -205,7 +204,7 @@ func TestDefaultHTTPCacheRoot(t *testing.T) {
 	// The default cache is the package cache, dirs.CacheDir(): the cache
 	// directory of the host.
 	custom := t.TempDir()
-	if c := DefaultHTTPCache(&hosttest.Env{Cache: custom}, nil); c.Root != custom {
+	if c := DefaultHTTPCache(host.Environment{CacheDir: custom}, nil); c.Root != custom {
 		t.Errorf("DefaultHTTPCache root = %q, want %q", c.Root, custom)
 	}
 }
@@ -348,7 +347,7 @@ func TestDownloadFileConnectionFailed(t *testing.T) {
 	addr := ln.Addr().String()
 	ln.Close()
 	u := "https://" + addr + "/f"
-	err := DownloadFile(context.Background(), nil, u, filepath.Join(t.TempDir(), "f"), nil)
+	err := DownloadFile(context.Background(), &http.Client{}, u, filepath.Join(t.TempDir(), "f"), nil)
 	if want := "Could not download " + u + ": the connection to the server failed."; err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}

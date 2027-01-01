@@ -8,8 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import org.levimc.lip.versions.GameVersion;
-import org.levimc.lip.versions.Versions;
+import org.levimc.lip.GameVersion;
 
 /** Internal version and game-version utilities shared across SDK packages. */
 public final class VersionsInternal {

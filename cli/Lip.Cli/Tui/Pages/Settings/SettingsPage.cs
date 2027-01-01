@@ -2,10 +2,7 @@ using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Config;
-using Lip.Sdk.Engine;
 using Semver;
-using SdkConfig = Lip.Sdk.Config.Config;
 
 namespace Lip.Cli.Tui.Pages.Settings;
 
@@ -372,7 +369,7 @@ public sealed class SettingsPage : Page {
     LipWorkspace client = Context.Client;
     int read = ++_reads;
     Context.Background(
-        async () => (await client.ConfigStore.GetAsync(Scope.User, SdkConfig.GithubProxy),
+        async () => (await client.ConfigStore.GetAsync(Scope.User, ConfigKeys.GithubProxy),
             client.AutomaticGithubProxy()),
         value => {
           if (read == _reads) {
@@ -386,7 +383,7 @@ public sealed class SettingsPage : Page {
           }
         });
     Context.Background(
-        () => client.ConfigStore.GetAsync(Scope.Workspace, SdkConfig.Restart),
+        () => client.ConfigStore.GetAsync(Scope.Workspace, ConfigKeys.Restart),
         value => {
           if (read == _reads) {
             _restart = value == "on-failure";
@@ -463,7 +460,7 @@ public sealed class SettingsPage : Page {
     (_restart, _restartLoaded, _restartError) = (on, true, null);
     Change(CommonText.AutoRestart, client => client.ConfigStore.SetAsync(
         Scope.Workspace,
-        SdkConfig.Restart,
+        ConfigKeys.Restart,
         on ? "on-failure" : "never"));
   }
 
@@ -478,7 +475,7 @@ public sealed class SettingsPage : Page {
         values => TestProxy(values[0]),
         validate: values =>
             values[0].Length == 0 ? CommonText.Required
-                : SdkConfig.IsValidGithubProxy(values[0]) ? null
+                : LipClient.IsValidGithubProxy(values[0]) ? null
                 : SettingsText.NotAUrl));
   }
 
@@ -536,8 +533,8 @@ public sealed class SettingsPage : Page {
     Change(
         SettingsText.GithubProxy,
         client => value is null
-            ? client.ConfigStore.DeleteAsync(Scope.User, SdkConfig.GithubProxy)
-            : client.ConfigStore.SetAsync(Scope.User, SdkConfig.GithubProxy, value),
+            ? client.ConfigStore.DeleteAsync(Scope.User, ConfigKeys.GithubProxy)
+            : client.ConfigStore.SetAsync(Scope.User, ConfigKeys.GithubProxy, value),
         () => Context.Toast(CommonText.Saved, ToastKind.Good));
   }
 
@@ -551,7 +548,7 @@ public sealed class SettingsPage : Page {
         SettingsText.ClearCache, SettingsText.ClearCacheQuestion, SettingsText.Clear,
         () => Context.RunOperation(
             SettingsText.ClearCache,
-            async ct => await client.OpenEngine().CacheCleanAsync(ct),
+            async ct => await client.Lip.CacheCleanAsync(ct),
             done => Context.ShowResult(
                 SettingsText.ClearCache, done, SettingsText.CacheCleared)));
   }

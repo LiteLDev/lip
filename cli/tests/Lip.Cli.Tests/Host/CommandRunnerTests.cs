@@ -1,5 +1,4 @@
 using Lip.Cli.Host;
-using Lip.Sdk.Host;
 using Moq;
 
 namespace Lip.Cli.Tests.Host;

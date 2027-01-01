@@ -2,8 +2,6 @@ using Lip.Cli.Host;
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Server;
@@ -101,17 +99,17 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
       return false;
     }
 
-    GameVersion gv = Versions.ParseGame(game.ToString())
+    GameVersion gv = LipClient.ParseGameVersion(game.ToString())
         ?? new GameVersion(
             game.ToString(),
             $"{game.Major}.{game.Minor}.{game.Patch}",
             game.IsPrerelease ? game.ToString() : null,
             "windows");
     return loaderDetail.Versions.Any(v =>
-        v.Variants.TryGetValue("", out IReadOnlyList<Entry>? entries)
+        v.Variants.TryGetValue("", out IReadOnlyList<CatalogEntry>? entries)
         && entries.Any(e => e.Side == "server"
             && (e.Platform.Length == 0 || e.Platform == GameSetup.ServerPlatform)
-            && e.Deps.Any(d => GameSetup.IsGameId(d.Key) && Versions.GameSatisfies(gv, d.Value))));
+            && e.Deps.Any(d => GameSetup.IsGameId(d.Key) && gv.Satisfies(d.Value))));
   }
 
   private static async Task<Installed> ReadInstalled(LipWorkspace client, CancellationToken ct) {

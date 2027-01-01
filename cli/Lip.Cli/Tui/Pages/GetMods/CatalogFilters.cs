@@ -26,7 +26,7 @@ public enum FilterState {
 
 public sealed record FilterValue(FilterSection Section, string Key, string Label, int? Count);
 
-/// The filters of the Get mods page, delegating facet aggregation to Lip.Sdk.Catalog.Catalog.Facets.
+/// The filters of the Get mods page, delegating facet aggregation to Catalog.Facets.
 public sealed class CatalogFilters {
   private const string Side = "server";
 
@@ -155,7 +155,7 @@ public sealed class CatalogFilters {
     ];
   }
 
-  /// Builds filter values by delegating facet discovery/ordering to Lip.Sdk.Catalog.Catalog.Facets.
+  /// Builds filter values by delegating facet discovery/ordering to Catalog.Facets.
   public void Build(CatalogIndex index, IReadOnlyList<Package>? curseForge = null) {
     if (curseForge is null) {
       Source = CatalogSource.LeviMC;

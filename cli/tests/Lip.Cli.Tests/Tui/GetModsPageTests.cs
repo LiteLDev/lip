@@ -11,7 +11,7 @@ using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 using Moq;
 using GameSetup = Lip.Cli.Host.GameSetup;
 using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;

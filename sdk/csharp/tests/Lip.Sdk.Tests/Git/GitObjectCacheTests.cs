@@ -1,4 +1,4 @@
-using Lip.Sdk.Git;
+using Lip.Sdk.Internal.Git;
 
 namespace Lip.Sdk.Tests.Git;
 

@@ -1,6 +1,5 @@
 using CliWrap;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Host;
 

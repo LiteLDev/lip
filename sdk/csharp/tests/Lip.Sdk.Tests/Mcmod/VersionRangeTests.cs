@@ -1,4 +1,4 @@
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod;

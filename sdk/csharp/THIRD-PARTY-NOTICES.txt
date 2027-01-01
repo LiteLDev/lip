@@ -1,4 +1,4 @@
-sdk/csharp/Lip.Sdk/Golang/ of lip, compiled into Lip.Sdk.dll of the package Lip.Sdk and into
+sdk/csharp/Lip.Sdk/Internal/Golang/ of lip, compiled into Lip.Sdk.dll of the package Lip.Sdk and into
 the lip program, is a port to C# of part of the Go module golang.org/x/mod
 (https://go.googlesource.com/mod), package module. It is distributed under the license of
 golang.org/x/mod (SPDX: BSD-3-Clause), whose text follows.

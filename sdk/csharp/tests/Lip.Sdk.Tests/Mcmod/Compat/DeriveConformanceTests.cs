@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
 using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;

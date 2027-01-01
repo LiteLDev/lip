@@ -6,10 +6,6 @@ using System.Text.Json.Nodes;
 using Lip.Cli.Host;
 using Lip.Cli.Internal;
 using Lip.Cli.Modules.ModConfig;
-using Lip.Sdk.Host;
-using Lip.Sdk.Ids;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Modules.Modpack;
@@ -122,7 +118,7 @@ internal sealed record InternalModpackPlan(
       ?? Files.Count(f => f.Path.StartsWith(directory + "/", StringComparison.Ordinal));
 }
 
-/// What an item of a modpack plan is (protocol/lip-sdk.3.scd, "modpack").
+/// What an item of a modpack plan is (protocol/lip-pkg.1.scd, "lip pkg export").
 internal enum ModpackItemKind {
   /// A mod folder that no remote package installed, written as an "mcmod" asset.
   Mod,
@@ -182,7 +178,7 @@ internal static class ModpackExport {
     string version = CheckVersion(options.Version ?? DefaultVersion);
 
     string name = options.Name ?? directoryName;
-    if (fs.File.Exists(fs.Path.Join(root, Lip.Sdk.PackageFile.PackageFile.JournalFileName))) {
+    if (fs.File.Exists(fs.Path.Join(root, LipClient.JournalFileName))) {
       throw new InvalidOperationException(
           "An operation on this workspace was interrupted, so its files may be half changed."
           + " Recover the workspace first, then export again.");
@@ -205,7 +201,7 @@ internal static class ModpackExport {
         ? null
         : options.Game
             ?? (recorded?.Build is { } build
-                ? Versions.ParseGame(build) is { } parsed ? parsed.Patch ?? parsed.Release : null
+                ? LipClient.ParseGameVersion(build) is { } parsed ? parsed.Patch ?? parsed.Release : null
                 : null);
     if (stateFile is null || game is null) {
       throw new InvalidOperationException(
@@ -491,7 +487,7 @@ internal static class ModpackExport {
   }
 
   private static string CheckId(string id) =>
-      Ids.IsValidId(id)
+      LipClient.IsValidId(id)
           ? id
           : throw new FormatException($"'{id}' is not a valid package id.");
 
@@ -697,7 +693,7 @@ internal static class ModpackExport {
       !package.Ref.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
       && !package.Ref.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
       && !package.Ref.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-      && Ids.ParseSpec(package.Ref.Split('@', 2)[0]) is not null;
+      && LipClient.ParseSpec(package.Ref.Split('@', 2)[0]) is not null;
 
   private static bool IsGame(string id) => CliDepKinds.IsGameId(id);
 
@@ -709,7 +705,7 @@ internal static class ModpackExport {
       foreach (Dependency dep in entry?.Deps ?? []) {
         if (CliDepKinds.TryClassify(dep.Key, dep.Range) is { Kind: "normal", Id: { } depId } classified
             && !IsContentId(depId)) {
-          needed.Add(Ids.Identity(depId, classified.Variant ?? ""));
+          needed.Add(LipClient.Identity(depId, classified.Variant ?? ""));
         }
       }
     }
@@ -718,9 +714,9 @@ internal static class ModpackExport {
       .. remote
           .Where(p => !IsGame(p.Manifest.Id) && (p.Explicit
               || CliPackageNames.AreEqual(p.Manifest.Id, CliDepKinds.LoaderId)
-              || needed.Contains(Ids.Identity(p.Manifest.Id, p.Variant))))
+              || needed.Contains(LipClient.Identity(p.Manifest.Id, p.Variant))))
           .Select(p => new PinnedPackage(
-              Ids.Identity(p.Manifest.Id, p.Variant), WithoutMetadata(p.Manifest.Version))),
+              LipClient.Identity(p.Manifest.Id, p.Variant), WithoutMetadata(p.Manifest.Version))),
     ];
   }
 
@@ -865,7 +861,7 @@ internal static class ModpackExport {
   /// (protocol/lip-package.7.scd, "Game versions"); a version that is not a build without its build
   /// metadata.
   private static string GameRange(string build) =>
-      Versions.ParseGame(build) is { } names ? names.Patch ?? names.Release : WithoutMetadata(build);
+      LipClient.ParseGameVersion(build) is { } names ? names.Patch ?? names.Release : WithoutMetadata(build);
 
   /// A version without its build metadata, when it is a SemVer version.
   private static string WithoutMetadata(string version) =>

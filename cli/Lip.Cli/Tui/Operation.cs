@@ -1,4 +1,3 @@
-using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui;
 
@@ -20,10 +19,10 @@ public sealed record PlanOutcome(
 }
 
 /// One carrying out of a workspace operation by AppContext.PlanAndRun: first as a dry run,
-/// then, once the user applied its plan, for real, sharing the same Engine instance so cached
-/// network metadata is reused without duplicate fetches.
+/// then, once the user applied its plan, for real, with the same LipClient so that what the plan read of the
+/// network is reused without duplicate fetches.
 public sealed record OperationRun(
-    Engine Engine, bool DryRun, bool AcceptEula, CancellationToken Token);
+    LipClient Lip, string Workspace, bool DryRun, bool AcceptEula, CancellationToken Token);
 
 /// Something a command downloads.
 public sealed class ProgressItem(string label) {

@@ -1,12 +1,11 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Sources;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 using Semver;
 
@@ -87,7 +86,7 @@ public class McmodInstallerTests {
       Manifest = Resolution.TestCandidates.Manifest(id, version, "", entry),
     };
     ArchiveHandle archive = new($"{id}@{version}", self, new string('0', 40));
-    return Lip.Sdk.Mcmod.Candidate.Create(
+    return Lip.Sdk.Internal.Mcmod.Candidate.Create(
         package, archive, Ref.Parse(id, allowFile: false), _provider.Object);
   }
 
@@ -1005,7 +1004,7 @@ public class McmodInstallerTests {
 
   [Fact]
   public async Task Install_RunnerFailsOfItsOwn_ThrowsItsFailureAsItIs() {
-    // Arrange (Host.ICommandRunner): a failure of the host, such as preparing the system, is not a
+    // Arrange (ICommandRunner): a failure of the host, such as preparing the system, is not a
     // failure of the hook command.
     Candidate candidate = LegacyMoney(""" "hooks": { "pre_install": [ "check" ] } """);
     Mock<ICommandRunner> runner = new();
@@ -1549,7 +1548,7 @@ public class McmodInstallerTests {
 /// Assets downloaded through the archive provider (protocol/lip-workspace.7.scd, "Installing and
 /// uninstalling" step 2).
 public class McmodInstallerAssetDownloadTests {
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   private static string ZipEntry(params string[] urls) => $$"""
       "assets": [ { "type": "zip", "urls": [ {{string.Join(", ", urls.Select(u => $"\"{u}\""))}} ],

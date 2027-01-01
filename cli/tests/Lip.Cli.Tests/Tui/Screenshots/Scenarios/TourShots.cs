@@ -8,7 +8,6 @@ using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Engine;
 using Semver;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;

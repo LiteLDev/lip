@@ -4,14 +4,11 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Git;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Engine;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
 using Lip.Sdk.Tests.Git;
-using OperationOptions = Lip.Sdk.Engine.OperationOptions;
-using SdkEngine = Lip.Sdk.Engine.Engine;
 
 namespace Lip.Sdk.Tests.Engine;
 
@@ -45,7 +42,7 @@ public sealed class ParallelFetchTests {
   }
 
   /// Holds the requests that match until count of them are under way at once.
-  private static Func<bool> Overlap(FakeGit git, int count, Func<string, string, bool> matches) {
+  internal static Func<bool> Overlap(FakeGit git, int count, Func<string, string, bool> matches) {
     int arrived = 0;
     bool timedOut = false;
     TaskCompletionSource all = ConcurrentWorkspace.Signal();
@@ -154,7 +151,7 @@ public sealed class ParallelFetchTests {
 
       return Task.CompletedTask;
     };
-    SdkEngine engine = ws.Open(new EngineOptions("server", "win-x64", Concurrent: true));
+    WorkspaceLip engine = ws.Open(new HostProfile("server", "win-x64", Concurrent: true));
     Task call;
     using (new FileStream(
         ws.PathOf(".lip/lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) {
@@ -282,7 +279,8 @@ public sealed class ParallelFetchTests {
     ws.Serve = (request, ct) => request.RequestUri!.Host == "proxy.example"
         ? throw new HttpRequestException(HttpRequestError.ConnectionError, "refused")
         : git.Serve(request, ct);
-    SdkEngine engine = ws.Open(new EngineOptions("server", "win-x64", "https://proxy.example/"));
+    WorkspaceLip engine = ws.Open(
+        new HostProfile("server", "win-x64"), new HostConfig("https://proxy.example/"));
 
     await engine.InstallAsync([b], new OperationOptions(), Ct);
 
@@ -309,7 +307,7 @@ public sealed class ParallelFetchTests {
     Func<bool> overlapped = Overlap(git, 2, (_, body) => body.Contains("ls-refs"));
 
     await ws.Engine.SetupAsync(
-        new Lip.Sdk.Engine.SetupRequest("1.26.61.1", "windows", false, null, []), new OperationOptions(), Ct);
+        new SetupRequest("1.26.61.1", "windows", false, null, []), new OperationOptions(), Ct);
 
     Assert.True(overlapped());
     Assert.Equal(["1.0.0", "1.0.0"], await Installed(ws));
@@ -448,7 +446,7 @@ public sealed class ParallelFetchTests {
       Assert.Equal(7, Directory.GetFiles(ws.CacheDir, "*.tmp").Length);
       foreach ((string name, byte[] content) in files) {
         await using Stream stream = await source.OpenRead(name);
-        Assert.Equal(content, await Lip.Sdk.Sources.ArchiveStreams.ReadAll(stream, Ct));
+        Assert.Equal(content, await Lip.Sdk.Internal.Sources.ArchiveStreams.ReadAll(stream, Ct));
       }
     }
     finally {
@@ -493,7 +491,7 @@ public sealed class ParallelFetchTests {
   }
 
   /// Repositories served over git protocol version 2, each commit holding lip.toml and data.
-  private sealed class FakeGit {
+  internal sealed class FakeGit {
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, string>> _tags = new();
     private readonly ConcurrentDictionary<string, (GitObjectType Type, byte[] Content)> _objects = new();
     private readonly ConcurrentDictionary<string, string> _trees = new();

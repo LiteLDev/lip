@@ -5,11 +5,11 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using Flurl;
-using Lip.Sdk.Git;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Services;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Services;
+using Lip.Sdk.Internal.Sources;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod.Archives;

@@ -9,8 +9,7 @@ using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 using Moq;
 using Semver;
 using GameSetup = Lip.Cli.Host.GameSetup;
@@ -334,7 +333,7 @@ public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup
       ]);
 
   public async Task<PlanOutcome> Setup(
-      LipWorkspace client, Lip.Sdk.Engine.SetupRequest request, OperationRun run) {
+      LipWorkspace client, SetupRequest request, OperationRun run) {
     IUserInteraction ui = harness.InteractionOf(client);
     string loader = request.LoaderVersion ?? World.LoaderVersion;
     if (run.DryRun && !Result.HasChanges) {

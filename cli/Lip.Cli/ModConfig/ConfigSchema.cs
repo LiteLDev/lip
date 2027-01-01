@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using Json.Pointer;
 using Json.Schema;
 using Lip.Cli.Internal;
-using Lip.Sdk;
 
 namespace Lip.Cli.Modules.ModConfig;
 

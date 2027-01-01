@@ -9,8 +9,6 @@ using Lip.Cli.Internal;
 using Lip.Cli.Modules.CurseForge;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tests.Tui;
-using Lip.Sdk;
-using Lip.Sdk.Host;
 using CliCurseForge = Lip.Cli.Modules.CurseForge.CurseForge;
 
 namespace Lip.Cli.Tests.Host;
@@ -18,7 +16,7 @@ namespace Lip.Cli.Tests.Host;
 /// Reading the packages of a CurseForge project (protocol/lip-package.7.scd, "CurseForge").
 public sealed class CurseForgeLoadingTests {
   private readonly ConcurrentQueue<string> _requests = new();
-  private readonly RootedEnvironment _env;
+  private readonly HostEnvironment _env;
   private Func<string, CancellationToken, Task> _before = (_, _) => Task.CompletedTask;
   private int _files = 3;
   private int? _total;
@@ -26,7 +24,7 @@ public sealed class CurseForgeLoadingTests {
   private readonly ConcurrentDictionary<string, HttpStatusCode> _failures = new();
 
   public CurseForgeLoadingTests() {
-    _env = new RootedEnvironment(Path.GetTempPath(), new FakeHttpHandler(Answer));
+    _env = RootedEnvironment.At(Path.GetTempPath(), new FakeHttpHandler(Answer));
   }
 
   private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -68,7 +66,7 @@ public sealed class CurseForgeLoadingTests {
   private CliSourceProvider Provider(string key = "key") => new(new FileSystem(), _env, key);
 
   private CurseForgeClient Client(string key = "key") =>
-      CliCurseForge.Open(key, new HostServices(_env));
+      CliCurseForge.Open(key, _env);
 
   private static async Task<IReadOnlyList<string>> List(
       CliSourceProvider provider, CancellationToken? ct = null) => [

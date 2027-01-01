@@ -2,7 +2,6 @@ using System.IO.Abstractions;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
 
 namespace Lip.Cli.Workspaces;
 

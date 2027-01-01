@@ -1,6 +1,6 @@
 using System.IO.Abstractions;
 using Lip.Cli.Host;
-using Lip.Sdk.Tests.PackageFile;
+using Lip.Sdk.Tests.Storage;
 
 namespace Lip.Cli.Tests.Host;
 

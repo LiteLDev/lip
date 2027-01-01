@@ -1,6 +1,6 @@
 using System.IO.Abstractions.TestingHelpers;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Compat;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Compat;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;
 

@@ -1,17 +1,16 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json;
-using Lip.Sdk.Host;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Storage;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// Embedded assets (src instead of urls) delegated to Host.IAssetHandler
+/// Embedded assets (src instead of urls) delegated to IAssetHandler
 /// (protocol/lip.toml.5.scd, "Keys"; protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 public class EmbeddedAssetTests {
   private const string Pkg = "example.com/pkg";
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   private static string Assets(params (string Type, string Src)[] assets) =>
       "\"assets\": [ " + string.Join(", ", assets.Select(a => $$"""

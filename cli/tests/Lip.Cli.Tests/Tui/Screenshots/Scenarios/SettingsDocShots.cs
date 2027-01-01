@@ -2,7 +2,7 @@ using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Settings;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Semver;
 using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
 

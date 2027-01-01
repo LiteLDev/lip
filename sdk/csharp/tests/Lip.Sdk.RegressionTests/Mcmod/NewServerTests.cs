@@ -1,5 +1,5 @@
-using Lip.Sdk.Host;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
 using Semver;
 
 namespace Lip.Sdk.RegressionTests.Mcmod;
@@ -9,7 +9,7 @@ namespace Lip.Sdk.RegressionTests.Mcmod;
 public class NewServerTests(ITestOutputHelper output) {
   [Fact]
   public async Task BuildsList_NamesReleaseVersionsWithWindowsBuilds() {
-    HostEnvironment.Use(Lip.Sdk.Tests.TestEnvironment.Instance);
+    HostContext.Use(Lip.Sdk.Tests.TestEnvironment.Instance);
     BedrockServer server = BedrockServer.Parse(await BedrockServer.Download());
     List<SemVersion> releases = [.. server.ReleaseVersions];
 
@@ -21,7 +21,7 @@ public class NewServerTests(ITestOutputHelper output) {
 
   [Fact]
   public async Task LoaderVersions_OfARecentGame_NameLeviLamina() {
-    HostEnvironment.Use(Lip.Sdk.Tests.TestEnvironment.Instance);
+    HostContext.Use(Lip.Sdk.Tests.TestEnvironment.Instance);
     BedrockServer server = BedrockServer.Parse(await BedrockServer.Download());
     LoaderSupport support = await LoaderSupport.ReadAsync(
         cancellationToken: TestContext.Current.CancellationToken);
@@ -41,13 +41,12 @@ public class NewServerTests(ITestOutputHelper output) {
   }
 
   [Fact]
-  public async Task GithubProbe_ReachesGithubDirectly() {
-    HostServices host = new(Lip.Sdk.Tests.TestEnvironment.Instance);
-    long started = Environment.TickCount64;
+  public async Task ListRefs_ReachesGithubDirectly() {
+    LipClient lip = new(new Host(
+        Lip.Sdk.Tests.TestEnvironment.Instance, new HostProfile("server", "win-x64")));
 
-    bool ok = await Config.Config.ProbeAsync("", host, TestContext.Current.CancellationToken);
-
-    output.WriteLine($"{(ok ? "reached" : "failed")} after {Environment.TickCount64 - started} ms");
-    Assert.True(ok);
+    Assert.NotEmpty(await lip.ListRefsAsync(
+        new Uri("https://github.com/LiteLDev/lip.git"), ["refs/tags/v"],
+        TestContext.Current.CancellationToken));
   }
 }

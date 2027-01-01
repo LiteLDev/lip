@@ -10,9 +10,10 @@ using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using ConfigKeys = Lip.Cli.Host.ConfigKeys;
+using Scope = Lip.Cli.Host.Scope;
 
 namespace Lip.Cli.Tests.Tui;
 
@@ -258,7 +259,7 @@ public sealed class FlowTests {
 
     // Assert: tested, saved, and shown in the row of the proxy, which is the selected one.
     await tui.WaitFor(CommonText.Saved);
-    Assert.Equal(Proxy, await tui.Config.GetAsync(Scope.User, Config.GithubProxy, TestContext.Current.CancellationToken));
+    Assert.Equal(Proxy, await tui.Config.GetAsync(Scope.User, ConfigKeys.GithubProxy, TestContext.Current.CancellationToken));
     await Shown(tui, PageId.Settings);
     await tui.WaitFor(SettingsText.GithubProxyDetail);
     Assert.Matches($@"{SettingsText.GithubProxy}\s+{Proxy}", tui.Screen);

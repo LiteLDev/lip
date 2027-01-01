@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Scriban;
 using Scriban.Syntax;
 

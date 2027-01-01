@@ -19,12 +19,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -99,6 +96,17 @@ public class ApiSurfaceTest {
             }
         });
         return types;
+    }
+
+    // REQ-SDK-002: org.levimc.lip is the only package outside org.levimc.lip.internal.
+    @Test
+    public void everyOtherPackageIsInternal() throws Exception {
+        Path classes = mainClassesRoot();
+        Set<String> packages = new TreeSet<>();
+        Files.walk(classes).filter(p -> p.toString().endsWith(".class")).forEach(p ->
+                packages.add(classes.relativize(p.getParent()).toString().replace(File.separatorChar, '.')));
+        packages.removeIf(p -> (p + ".").startsWith(INTERNAL_PREFIX));
+        assertEquals(Collections.singleton(ROOT_PKG), packages);
     }
 
     @Test

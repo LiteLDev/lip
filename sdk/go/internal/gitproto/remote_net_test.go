@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,12 +20,16 @@ import (
 	xsemver "golang.org/x/mod/semver"
 
 	"github.com/LiteLDev/lip/sdk/go/internal/gitpack"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
 )
 
 // strictSemver is the SemVer 2.0 regular expression of semver.org.
 var strictSemver = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)` +
 	`(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?` +
 	`(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
+
+var netClient = httpclient.ForEnv(host.Environment{Transport: http.DefaultTransport})
 
 func netE2E(t *testing.T) {
 	if os.Getenv("PKG_NET_E2E") != "1" {
@@ -44,7 +49,7 @@ func TestNetRemoteLeviLamina(t *testing.T) {
 	const module = "github.com/LiteLDev/LeviLamina"
 	repo := "https://" + module + ".git"
 	ctx := context.Background()
-	c := &RemoteClient{TempDir: t.TempDir()}
+	c := &RemoteClient{HTTP: netClient, TempDir: t.TempDir()}
 
 	tags, err := c.ListVersionTags(ctx, repo)
 	if err != nil {
@@ -143,7 +148,7 @@ func TestNetRemoteLeviLamina(t *testing.T) {
 func TestNetRemotePeeledAndTagObjectIDsReturnSameEntries(t *testing.T) {
 	netE2E(t)
 	repo := "https://github.com/LiteLDev/LeviLamina.git"
-	c := &RemoteClient{TempDir: t.TempDir()}
+	c := &RemoteClient{HTTP: netClient, TempDir: t.TempDir()}
 	ctx := context.Background()
 	refs, err := c.ListRefs(ctx, repo, []string{"refs/tags/v1.0.0"})
 	if err != nil {
@@ -173,7 +178,7 @@ func TestNetRemotePeeledAndTagObjectIDsReturnSameEntries(t *testing.T) {
 func TestNetRemoteFetchManyBlobsVerified(t *testing.T) {
 	netE2E(t)
 	repo := "https://github.com/LiteLDev/LegacyScriptEngine.git"
-	c := &RemoteClient{TempDir: t.TempDir()}
+	c := &RemoteClient{HTTP: netClient, TempDir: t.TempDir()}
 	ctx := context.Background()
 	heads, err := c.ListRefs(ctx, repo, []string{"refs/heads/"})
 	if err != nil || len(heads) == 0 {
@@ -207,7 +212,7 @@ func TestNetRemoteBogusProxyFallsThrough(t *testing.T) {
 	repo := "https://github.com/LiteLDev/LeviLamina.git"
 	ctx := context.Background()
 	for _, proxy := range []string{"https://proxy.invalid", "not a url"} {
-		c := &RemoteClient{GithubProxy: proxy, TempDir: t.TempDir()}
+		c := &RemoteClient{HTTP: netClient, GithubProxy: proxy, TempDir: t.TempDir()}
 		tags, err := c.ListVersionTags(ctx, repo)
 		if err != nil || len(tags) == 0 {
 			t.Fatalf("%s: %d tags, %v", proxy, len(tags), err)

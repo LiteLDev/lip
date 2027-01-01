@@ -1,6 +1,6 @@
 using System.Text;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Sources;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod.Archives;

@@ -1,6 +1,6 @@
-using Lip.Sdk.Versions;
+using Lip.Sdk.Internal.Versions;
 
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// Remote source location and workspace environment passed to ISourceProvider
 /// (protocol/lip-sdk.3.scd, "Host interfaces").

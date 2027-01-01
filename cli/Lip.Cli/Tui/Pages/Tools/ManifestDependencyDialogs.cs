@@ -1,7 +1,6 @@
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
@@ -323,7 +322,7 @@ public sealed class RangeDialog : Dialog {
         }
       }
     } else if (_known is not null && Range is { } range && at < inner.Bottom) {
-      List<SemVersion> matching = [.. _known.Where(v => Versions.Satisfies(v.ToString(), range))];
+      List<SemVersion> matching = [.. _known.Where(v => LipClient.Satisfies(v.ToString(), range))];
       screen.WriteFit(
           inner.X, at, inner.Width,
           ManifestEditorText.Matches(matching.Count, matching.FirstOrDefault()?.ToString()),

@@ -1,5 +1,4 @@
 using Lip.Cli.Internal;
-using Lip.Sdk.Ids;
 
 namespace Lip.Cli.Modules.Catalog;
 
@@ -104,7 +103,7 @@ internal static class CatalogVariants {
 
       if (files.Count > 0) {
         result.Add(new CatalogVariant(
-            key, Ids.Identity(detail.Id.Split('#')[0].Trim(), key),
+            key, LipClient.Identity(detail.Id.Split('#')[0].Trim(), key),
             [.. files.OrderByDescending(f => f.Version, Comparer<string>.Create(
                 VersionOrder.CompareSemverLike))]));
       }
