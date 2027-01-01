@@ -209,10 +209,16 @@ final class Http {
         return false;
     }
 
+    /** Whether {@code url} is on the server of the proxy, which may be an http URL (config.toml(5), {@code github_proxy}). */
+    private boolean toProxy(HttpUrl url) {
+        HttpUrl p = proxy == null ? null : HttpUrl.parse(proxy);
+        return p != null && p.scheme().equals(url.scheme()) && p.host().equals(url.host()) && p.port() == url.port();
+    }
+
     /** Sends {@code request} and reads a successful response's body (a redirect to http is not followed, so it fails). */
     <T> T send(Request request, Body<T> body) throws IOException, PackageException {
         PackageException.checkCancel(cancel);
-        if (!request.url().isHttps()) throw new IOException(request.url() + " is not an https URL");
+        if (!request.url().isHttps() && !toProxy(request.url())) throw new IOException(request.url() + " is not an https URL");
         return exchange(request, r -> {
             if (!r.isSuccessful()) throw new IOException("HTTP " + r.code() + " from " + r.request().url());
             return body.read(r.body().byteStream(), r.body().contentLength());
@@ -331,7 +337,7 @@ final class Http {
 
     private void fetch(String u, File tmp, String url, String pkg) throws IOException, PackageException {
         Request request = new Request.Builder().url(u).build();
-        if (!request.url().isHttps()) throw new IOException(request.url() + " is not an https URL");
+        if (!request.url().isHttps() && !toProxy(request.url())) throw new IOException(request.url() + " is not an https URL");
         try {
             exchange(request, r -> {
                 if (!r.isSuccessful()) throw new IOException("HTTP " + r.code() + " from " + r.request().url());
