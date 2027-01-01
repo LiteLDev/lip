@@ -70,6 +70,7 @@ public class InternalPackagesTest {
         assertEquals("github.com/LiteLDev/bds#x@1.0.0", Source.expandBare("bds#x@1.0.0"));
         assertEquals("github.com/a/b", Source.expandBare("github.com/a/b"));
         assertEquals("@modpack", Source.expandBare("@modpack"));
+        assertEquals("C:\\packages\\a.zip", Source.expandBare("C:\\packages\\a.zip"));
         Manifest m = Manifest.parseToml(TestHttps.toml("example.com/p", "1.0.0",
                 "deps = { \"LeviLamina#client\" = \"1.4.0\", minecraft = \"1.21.132\", \"github.com/a/b\" = \"*\" }")
                 .getBytes(StandardCharsets.UTF_8));

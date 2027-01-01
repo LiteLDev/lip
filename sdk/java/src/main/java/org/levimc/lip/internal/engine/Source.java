@@ -67,7 +67,8 @@ final class Source {
 
     /**
      * A dependency key or identifier with a bare name expanded: one whose location (before '#' and '@') has no '/'
-     * ("LeviLamina", "bds#x", "minecraft") is {@code github.com/LiteLDev/<name>}; any other is returned as it is.
+     * and no ':' ("LeviLamina", "bds#x", "minecraft") is {@code github.com/LiteLDev/<name>}; any other, such as
+     * {@code C:\package}, is returned as it is.
      */
     public static String expandBare(String key) {
         if (key == null || key.isEmpty() || key.startsWith("@")) return key;
@@ -75,7 +76,7 @@ final class Source {
         String location = end < 0 ? key : key.substring(0, end);
         int hash = location.indexOf('#');
         if (hash >= 0) location = location.substring(0, hash);
-        return location.isEmpty() || location.indexOf('/') >= 0 ? key : BARE_PREFIX + key;
+        return location.isEmpty() || location.indexOf('/') >= 0 || location.indexOf(':') >= 0 ? key : BARE_PREFIX + key;
     }
 
     /** Parses a source; failures are {@code INVALID_ARGUMENT} naming {@code s}. */
