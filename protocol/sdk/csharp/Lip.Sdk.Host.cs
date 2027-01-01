@@ -1,10 +1,9 @@
 // The declarations of the lip SDK for C#. What they do is defined by protocol/lip-sdk.3.scd.
 
-using Lip.Sdk.Versions;
 using System.Net.Http;
 using System.Text.Json;
 
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// <summary>A stage of a task of the SDK.</summary>
 public enum ProgressStage {
@@ -111,7 +110,7 @@ public sealed record AssetFinalizeRequest(
 /// <summary>One file write returned by IAssetHandler.FinalizeAssetsAsync.</summary>
 public sealed record FileWrite(string Path, byte[] Content);
 
-/// <summary>Request passed to IAssetHandler.ScanUnownedAsync during Engine.AdoptAsync.</summary>
+/// <summary>Request passed to IAssetHandler.ScanUnownedAsync during LipClient.AdoptAsync.</summary>
 public sealed record UnownedScanRequest(
     string Workspace,
     string Side,
@@ -133,7 +132,7 @@ public sealed record AdoptedContent(
 
 /// <summary>
 /// Handles non-built-in asset types (any asset type other than "self" and "zip") and discovers
-/// unowned content during Engine.AdoptAsync.
+/// unowned content during LipClient.AdoptAsync.
 /// </summary>
 public interface IAssetHandler {
   bool Handles(string assetType);
@@ -291,13 +290,26 @@ public sealed record HostEnvironment(
 /// </summary>
 public sealed record HostConfig(string GithubProxy = "", bool IgnoreScripts = false);
 
-/// <summary>What a host gives to SDK operations.</summary>
-public sealed record HostServices(
+/// <summary>
+/// The environment of the workspaces of the host: Side is "server" or "client", ProtectedDirs names
+/// workspace-relative root directories that are never deleted, and Concurrent lets operations on
+/// one workspace overlap.
+/// </summary>
+public sealed record HostProfile(
+    string Side,
+    string Platform,
+    bool LegacyRoleVariants = false,
+    IReadOnlyList<string>? ProtectedDirs = null,
+    bool Concurrent = false);
+
+/// <summary>What a host gives to a LipClient; every interface may be null.</summary>
+public sealed record Host(
     HostEnvironment Environment,
+    HostProfile Profile,
+    HostConfig? Config = null,
     IGameProvider? GameProvider = null,
     ICommandRunner? CommandRunner = null,
     IReporter? Reporter = null,
     IConfirmer? Confirmer = null,
     IAssetHandler? AssetHandler = null,
-    ISourceProvider? SourceProvider = null,
-    HostConfig? Config = null);
+    ISourceProvider? SourceProvider = null);

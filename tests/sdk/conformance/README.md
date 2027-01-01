@@ -35,7 +35,7 @@ tests/sdk/conformance/
 │   ├── errors.json               # The error codes of the SDKs (lip-sdk.md, "Errors")
 │   └── progress.json             # The progress record, its stages and units (lip-sdk.md, "Progress")
 ├── config/
-│   └── cases.json                # The configuration that the host gives to an engine (lip-sdk.md, "host")
+│   └── cases.json                # The configuration that the host gives to a Lip (lip-sdk(3), "Host")
 ├── engine/
 │   ├── uninstall.json            # Uninstall, local dependency reuse and planning (lip-workspace(7), lip-sdk(3))
 │   └── concurrency.json          # Concurrent operations and parallel fetching (lip-sdk(3), lip-workspace(7))
@@ -200,7 +200,7 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   file, versions}`: the versions that the catalogue lists for the package `id`, the `version` of
   each member of `versions` of the file of the catalogue at `url` (`file`, relative to
   `catalog/`), in its order. This is a read for user interfaces; it says nothing about where an
-  engine takes the versions of a package from when it resolves one.
+  SDK takes the versions of a package from when it resolves one.
 - **`sdk/errors.json`**: an object with `"codes"`, an array of `{code, meaning}`, every error
   code that an SDK reports, each SDK reporting exactly these, with its meaning as lip-sdk(3),
   "Errors", writes it; `"fallback"`, the code of a failure that no other code names (a failure
@@ -211,14 +211,14 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   exactly these; `"stageUnits"`, an object mapping each stage to the units that its records
   count in; and `"unknownTotal"`, the `total` that means an unknown total.
 - **`config/cases.json`**: an object with two lists of cases, each with the `config` of the host
-  (lip-sdk(3), "Environment and configuration of the host"), `null` for none:
+  (lip-sdk(3), "Host"), `null` for none:
   - `"githubProxy"`: `{description, config, host?, error?}`: `host` is the host of the URL of the
-    first request that an engine sends when it plans the installation of a package of
-    `github.com`; `error` the code with which opening the engine fails instead;
+    first request that a `Lip` sends when it plans the installation of a package of
+    `github.com`; `error` the code with which creating the `Lip` fails instead;
   - `"ignoreScripts"`: `{description, config, option, run}`: whether the hook commands of a package
     run when it is installed with `OperationOptions.ignoreScripts` `option` and the host confirms
     them.
-- **`engine/uninstall.json`**: an object with `"cases"`, each an engine operation on a prepared
+- **`engine/uninstall.json`**: an object with `"cases"`, each an operation of a `Lip` on a prepared
   workspace (lip-workspace(7), "Valid states", "Operations", "The game"; lip-sdk(3), "Planning").
   `"requirements"` names the requirements of `protocol/behavior.md` that the case covers.
   - Workspace: `side` (default `"server"`), platform `"win-x64"`, `legacyRoleVariants` (default
@@ -255,8 +255,8 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   one workspace (lip-sdk(3), "Concurrent operations"; lip-workspace(7), "Installing and
   uninstalling").
   - Workspace: side `"server"`, platform `"win-x64"`, game `"1.26.60.6"` (build hint
-    `"windows"`), recorded and reported by a `GameProvider`. Engines use `concurrent`; each call
-    has its own engine unless `sharedEngine`. All share one cache directory and transport.
+    `"windows"`), recorded and reported by a `GameProvider`. `Profile.concurrent` is `true`; each call
+    has its own `Lip` unless `sharedLip`. All share one cache directory and transport.
   - A package `{name, version, deps?, asset?, dest?, missing?, badPlace?, hook?}` has the id
     `provided.example/<name>`, served by a thread-safe `SourceProvider`. Each of `deps` is a
     dependency with range `"*"`. Its only asset is a `"zip"` at

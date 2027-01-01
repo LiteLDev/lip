@@ -135,7 +135,7 @@ Libraries (section 3):
 [[ *Page*
 :[ *Describes*
 |  *lip-sdk*(3)
-:  The API of the lip SDKs for C#, Go and Java: modules, operations, data types, errors, progress, and the interfaces of the host.
+:  The API of the lip SDKs for C#, Go and Java: operations, functions, data types, errors, progress, and the interfaces of the host.
 
 File formats (section 5):
 

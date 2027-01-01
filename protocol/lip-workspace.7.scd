@@ -28,7 +28,7 @@ Each operation has one environment: it resolves sources for it ("Valid states"),
 
 *.lip* at the workspace root is the directory of "The .lip directory".
 
-LeviMC hosts (*lip* and the launchers) keep mod directories below *mods*, the directory that LeviLamina loads, and protect it with *EngineOptions.protectedDirs* (*lip-sdk*(3), "engine"). A *mods* that is a link is a failure for them. An SDK knows no such directory itself.
+LeviMC hosts (*lip* and the launchers) keep mod directories below *mods*, the directory that LeviLamina loads, and protect it with *Profile.protectedDirs* (*lip-sdk*(3), "Host"). A *mods* that is a link is a failure for them. An SDK knows no such directory itself.
 
 When the platform of the environment is a Windows platform and *lip* does not run on Windows, the paths of the workspace are *case-insensitive*, as they are to the programs that Wine runs ("Running programs"):
 
@@ -159,10 +159,10 @@ A file of an *"mcworld"* asset is not owned by P ("Bedrock content").
 . For each file owned by P that matches no glob of its *preserve*:
 	- When P overrode that file of another package O, restore the file of O, and return its ownership to O.
 	- Otherwise delete the file.
-. Delete each path that matches a glob of its *purge* and is not owned by another package; a directory is deleted with everything below it. *.lip*, everything below it, and each directory of *EngineOptions.protectedDirs* never match, and a path below a protected directory does not match only because that directory does.
+. Delete each path that matches a glob of its *purge* and is not owned by another package; a directory is deleted with everything below it. *.lip*, everything below it, and each directory of *Profile.protectedDirs* never match, and a path below a protected directory does not match only because that directory does.
 . Run *hooks.post\_uninstall*.
 
-Each directory that steps 2 and 3 left empty, except those of *EngineOptions.protectedDirs*, is deleted when the operation completes, if it is empty then.
+Each directory that steps 2 and 3 left empty, except those of *Profile.protectedDirs*, is deleted when the operation completes, if it is empty then.
 
 What an operation installs, and the failure it reports, do not depend on the order in which its assets arrive.
 
@@ -301,7 +301,7 @@ At most one server of a workspace runs at a time: the process that runs it (*lip
 
 An operation, as its host and its user observe it, does in order:
 
-. Take the workspace lock. When another operation holds it, it is a failure, except for an engine with *concurrent* (*lip-sdk*(3), "Concurrent operations"), which waits.
+. Take the workspace lock. When another operation holds it, it is a failure, except for a *Lip* with *concurrent* (*lip-sdk*(3), "Concurrent operations"), which waits.
 . Recover an interrupted operation ("Atomicity", rule 5).
 . Decide what it does, from the state file as it is now, ask the host what it has to ask ("The game", "Confirming hook commands"), and prepare the system when it needs to ("System dependencies"). A failure up to here is an early failure ("Atomicity", rule 1).
 . Install the new game, when it changes the game ("The game").

@@ -1,18 +1,13 @@
 // The declarations of the lip SDK for Go. What they do is defined by
 // protocol/lip-sdk.3.scd.
 
-// Package host defines the host interfaces, Progress, HookConfirmation,
-// ArchiveReader, AssetHandler, SourceProvider and Unattended confirmer passed
-// explicitly to SDK operations.
-package host // import "github.com/LiteLDev/lip/sdk/go/host"
+package lip
 
 import (
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
-
-	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
 // ProgressStage identifies the phase measured by a Progress record.
@@ -127,7 +122,7 @@ type FileWrite struct {
 	Content []byte `json:"-"`
 }
 
-// UnownedScanRequest is passed to AssetHandler.ScanUnowned during Engine.Adopt.
+// UnownedScanRequest is passed to AssetHandler.ScanUnowned during Lip.Adopt.
 type UnownedScanRequest struct {
 	Workspace string              `json:"workspace"`
 	Side      string              `json:"side"`
@@ -151,7 +146,7 @@ type AdoptedContent struct {
 }
 
 // AssetHandler handles non-built-in asset types (any asset type other than
-// "self" and "zip") and discovers unowned content during Engine.Adopt.
+// "self" and "zip") and discovers unowned content during Lip.Adopt.
 type AssetHandler interface {
 	Handles(assetType string) bool
 	PlanInstall(ctx context.Context, req AssetPlanRequest) (*AssetPlanResult, error)
@@ -162,11 +157,11 @@ type AssetHandler interface {
 // SourceQuery identifies a remote source location and workspace environment for
 // SourceProvider.
 type SourceQuery struct {
-	Location    string                `json:"location"`
-	Variant     string                `json:"variant"`
-	Side        string                `json:"side"`
-	Platform    string                `json:"platform"`
-	GameVersion *versions.GameVersion `json:"gameVersion,omitempty"`
+	Location    string       `json:"location"`
+	Variant     string       `json:"variant"`
+	Side        string       `json:"side"`
+	Platform    string       `json:"platform"`
+	GameVersion *GameVersion `json:"gameVersion,omitempty"`
 }
 
 // ProvidedVersion is one candidate version returned by
@@ -197,8 +192,8 @@ type SourceProvider interface {
 // GameProvider provides and installs the game of a workspace. The SDK never
 // uninstalls the game.
 type GameProvider interface {
-	Installed(ctx context.Context, workspace string) (*versions.GameVersion, error)
-	Install(ctx context.Context, workspace string, version versions.GameVersion, build string, progress Reporter) error
+	Installed(ctx context.Context, workspace string) (*GameVersion, error)
+	Install(ctx context.Context, workspace string, version GameVersion, build string, progress Reporter) error
 }
 
 // CommandRunner runs hook commands in a workspace for the SDK.
@@ -219,7 +214,7 @@ type Reporter interface {
 // Confirmer asks the user before running hooks or installing/changing the game.
 type Confirmer interface {
 	ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error)
-	ConfirmGame(ctx context.Context, current *versions.GameVersion, wanted versions.GameVersion) (bool, error)
+	ConfirmGame(ctx context.Context, current *GameVersion, wanted GameVersion) (bool, error)
 }
 
 // Unattended is the ready-made Confirmer for hosts that can ask nobody and
@@ -235,21 +230,33 @@ type Environment struct {
 	Transport http.RoundTripper `json:"-"`
 }
 
-// HostConfig holds the settings of the user that the SDK follows: GithubProxy is
-// a github_proxy value, "" being direct; with IgnoreScripts no hook command runs.
-type HostConfig struct {
+// Profile is the environment of the workspaces of the host: Side is "server" or
+// "client", ProtectedDirs names workspace-relative root directories that are
+// never deleted, and Concurrent lets operations on one workspace overlap.
+type Profile struct {
+	Side               string   `json:"side"`
+	Platform           string   `json:"platform"`
+	LegacyRoleVariants bool     `json:"legacyRoleVariants"`
+	ProtectedDirs      []string `json:"protectedDirs,omitempty"`
+	Concurrent         bool     `json:"concurrent"`
+}
+
+// Config holds the settings of the user that the SDK follows: GithubProxy is a
+// github_proxy value, "" being direct; with IgnoreScripts no hook command runs.
+type Config struct {
 	GithubProxy   string `json:"githubProxy"`
 	IgnoreScripts bool   `json:"ignoreScripts"`
 }
 
-// Host bundles what a host gives to SDK operations.
+// Host is what a host gives to a Lip; every interface may be nil.
 type Host struct {
+	Environment    Environment
+	Profile        Profile
+	Config         Config
 	GameProvider   GameProvider
 	CommandRunner  CommandRunner
 	Reporter       Reporter
 	Confirmer      Confirmer
 	AssetHandler   AssetHandler
 	SourceProvider SourceProvider
-	Config         *HostConfig
-	Environment    Environment
 }
