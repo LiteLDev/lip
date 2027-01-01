@@ -3,6 +3,7 @@ package config
 import (
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/internal/githubproxy"
@@ -21,16 +22,10 @@ func NormalizeGithubProxy(value string) (string, error) {
 		return automaticProxy, nil
 	}
 	parsed, err := url.Parse(trimmed)
-	if err != nil || !parsed.IsAbs() || parsed.Host == "" {
+	if err != nil || !IsValidGithubProxy(trimmed) {
 		return "", &liperr.Error{
 			Code:    liperr.CodeInvalidGithubProxy,
-			Message: "github_proxy must be an absolute http or https URL with a host",
-		}
-	}
-	if !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https") {
-		return "", &liperr.Error{
-			Code:    liperr.CodeInvalidGithubProxy,
-			Message: "github_proxy scheme must be http or https",
+			Message: "github_proxy must be an http or https URL with a host",
 		}
 	}
 	parsed.Path = strings.TrimRight(parsed.Path, "/")
@@ -38,18 +33,31 @@ func NormalizeGithubProxy(value string) (string, error) {
 	return parsed.String(), nil
 }
 
-var uriRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$`)
+var (
+	// The characters that a URI (RFC 3986) may hold.
+	uriText = regexp.MustCompile(`^[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$`)
+	// An http or https URL with a host, as config.schema.toml says it.
+	httpURL = regexp.MustCompile(`^[Hh][Tt][Tt][Pp][Ss]?://([^/?#@]*@)?(\[[0-9A-Fa-f:.]+\]|[^/?#@:\[\]]+)(:[0-9]*)?([/?#]|$)`)
+)
 
-// IsValidGithubProxy reports whether value is a valid github_proxy value.
+// IsValidGithubProxy reports whether value is a valid github_proxy value: empty,
+// or an http or https URL with a host.
 func IsValidGithubProxy(value string) bool {
 	if value == "" {
 		return true
 	}
-	if !uriRegex.MatchString(value) {
+	if !uriText.MatchString(value) || !httpURL.MatchString(value) {
 		return false
 	}
 	u, err := url.Parse(value)
-	return err == nil && u.IsAbs()
+	if err != nil {
+		return false
+	}
+	if u.Port() == "" {
+		return true
+	}
+	_, err = strconv.ParseUint(u.Port(), 10, 16)
+	return err == nil
 }
 
 // RewriteGithubURL rewrites a GitHub request URL through proxy, or returns nil when no

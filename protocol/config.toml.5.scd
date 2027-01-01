@@ -42,7 +42,7 @@ These files are those of *lip*. Another host stores its settings in its own way,
 :  *4*.
 |  *github\_proxy*
 :  optional
-:  A string: a URI, or empty.
+:  A string: an *http* or *https* URL with a host, or empty.
 |  *language*
 :  optional
 :  *"en"*, *"zh-Hans"* or *"zh-Hant"*.
@@ -54,9 +54,9 @@ The configuration keys of the user scope are *github\_proxy* and *language*, bot
 
 *github\_proxy* says how *lip* sends *GitHub requests*: its HTTPS requests whose URL has the host *github.com*, or a host ending with *.github.com* or *.githubusercontent.com* (git repositories, downloads and the other requests to GitHub that this protocol names):
 
-- A URI: a GitHub request for the URL U is sent to the URL that is the URI, followed by */* unless it ends with */*, followed by U; a request that fails through it is sent to U directly. Once a request through it failed to connect or timed out, the later requests of the same operation may be sent to U directly. A URI that ends with */github.com* or */https://github.com*, optionally followed by */*, is read without that ending.
+- A URL: a GitHub request for the URL U is sent to that URL, followed by */* unless it ends with */*, followed by U; a request that fails through it is sent to U directly. Once a request through it failed to connect or timed out, the later requests of the same operation may be sent to U directly. A URL that ends with */github.com* or */https://github.com*, optionally followed by */*, is read without that ending.
 - Empty: *lip* sends them directly.
-- No value: *github\_proxy* is then *not configured*; with any value, it is configured. When the user is in mainland China ("Region"), *lip* sends them as for the URI *https://gh-proxy.org/https://github.com*, the *automatic proxy*; otherwise it sends them directly.
+- No value: *github\_proxy* is then *not configured*; with any value, it is configured. When the user is in mainland China ("Region"), *lip* sends them as for the URL *https://gh-proxy.org/https://github.com*, the *automatic proxy*; otherwise it sends them directly.
 
 *Region*
 

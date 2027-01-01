@@ -9,7 +9,7 @@ const = 4
 
 [properties.github_proxy]
 type = "string"
-anyOf = [{ const = "" }, { format = "uri" }]
+anyOf = [{ const = "" }, { format = "uri", pattern = '^[Hh][Tt][Tt][Pp][Ss]?://([^/?#@]*@)?(\[[0-9A-Fa-f:.]+\]|[^/?#@:\[\]]+)(:[0-9]*)?([/?#]|$)' }]
 
 [properties.language]
 enum = ["en", "zh-Hans", "zh-Hant"]

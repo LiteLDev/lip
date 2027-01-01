@@ -5,7 +5,17 @@
     {"description": "a proxy that ends with the URL of GitHub", "config": {"githubProxy": "https://proxy.example/https://github.com", "ignoreScripts": false}, "host": "proxy.example"},
     {"description": "an empty proxy is direct", "config": {"githubProxy": "", "ignoreScripts": false}, "host": "github.com"},
     {"description": "no configuration is direct", "config": null, "host": "github.com"},
-    {"description": "a proxy without a scheme", "config": {"githubProxy": "example.com/mirror", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"}
+    {"description": "a proxy without a scheme", "config": {"githubProxy": "example.com/mirror", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "a proxy over HTTP, with credentials and a port", "config": {"githubProxy": "HTTP://user:token@proxy.example:8080/gh", "ignoreScripts": false}, "host": "proxy.example"},
+    {"description": "a SOCKS proxy", "config": {"githubProxy": "socks5://127.0.0.1:1080", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "a proxy of another scheme", "config": {"githubProxy": "ftp://proxy.example/", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "a URI that is no URL", "config": {"githubProxy": "mailto:proxy@proxy.example", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "no authority", "config": {"githubProxy": "https:/proxy.example/", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "no host", "config": {"githubProxy": "https://", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "a port without a host", "config": {"githubProxy": "https://:8080/", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "credentials without a host", "config": {"githubProxy": "https://user@/", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "a port that is no number", "config": {"githubProxy": "https://proxy.example:port/", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"},
+    {"description": "a port above 65535", "config": {"githubProxy": "https://proxy.example:99999/", "ignoreScripts": false}, "error": "ERR_PKG_INVALID_GITHUB_PROXY"}
   ],
   "ignoreScripts": [
     {"description": "the configuration turns them off", "config": {"githubProxy": "", "ignoreScripts": true}, "option": false, "run": false},
