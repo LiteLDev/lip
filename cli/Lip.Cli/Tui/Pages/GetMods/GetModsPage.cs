@@ -3,13 +3,10 @@ using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Modules.CurseForge;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The Resources page: browses Lip.Sdk.Catalog (levimc.org) and Lip.Sdk.CurseForge.
+/// The Resources page: browses the catalogue (levimc.org) and CurseForge.
 public sealed class GetModsPage : Page {
   private enum Area {
     Controls,
@@ -255,8 +252,8 @@ public sealed class GetModsPage : Page {
       List<DetailVersion> detailVersions = [
         .. versions.Select(v => new DetailVersion(
             v, 4, "",
-            new Dictionary<string, IReadOnlyList<Entry>> {
-              [""] = [new Entry("server", GameSetup.ServerPlatform, new Dictionary<string, string>())],
+            new Dictionary<string, IReadOnlyList<CatalogEntry>> {
+              [""] = [new CatalogEntry("server", GameSetup.ServerPlatform, new Dictionary<string, string>())],
             },
             null, [])),
       ];
@@ -720,13 +717,13 @@ public sealed class GetModsPage : Page {
         GetModsText.InstallTitle(package),
         async run => {
           if (run.DryRun) {
-            return PlanOutcome.Of(await run.Engine.PlanAsync([package], update: false, run.Token));
+            return PlanOutcome.Of(await run.Lip.PlanAsync(
+                run.Workspace, [package], update: false, run.Token));
           }
 
           LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
           try {
-            await run.Engine.InstallAsync(
-                [package], new OperationOptions(), run.Token);
+            await run.Lip.InstallAsync(run.Workspace, [package], new OperationOptions(), run.Token);
             return PlanOutcome.Empty;
           }
           finally {

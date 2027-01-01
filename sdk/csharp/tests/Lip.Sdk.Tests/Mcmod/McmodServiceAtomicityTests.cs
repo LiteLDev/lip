@@ -1,6 +1,6 @@
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -9,7 +9,7 @@ namespace Lip.Sdk.Tests.Mcmod;
 /// nothing and runs no hook command; a later failure undoes every change of the workspace, the
 /// layout and the state file.
 public class McmodServiceAtomicityTests {
-  private static readonly OperationOptions _options = new();
+  private static readonly McmodOperationOptions _options = new();
 
   private WorkspaceHarness _ws = new(withGame: true);
 

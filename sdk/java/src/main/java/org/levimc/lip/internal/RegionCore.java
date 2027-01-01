@@ -1,18 +1,12 @@
 package org.levimc.lip.internal;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.Function;
-
-import org.levimc.lip.host.Environment;
 
 /** Internal mainland-China region detection (config.toml(5), "Region"). */
 public final class RegionCore {
     private static final List<String> MAINLAND_CHINA_TIME_ZONES = Arrays.asList(
             "Asia/Shanghai", "Asia/Chongqing", "Asia/Chungking", "Asia/Harbin", "Asia/Urumqi", "PRC", "China Standard Time");
-
-    private static final String[] LOCALE_VARIABLES = {"LC_ALL", "LC_MESSAGES", "LANG"};
 
     private RegionCore() {
     }
@@ -53,19 +47,5 @@ public final class RegionCore {
     private static boolean hasRegionCN(String[] subtags) {
         for (int i = 1; i < subtags.length; i++) if (SourceChecks.asciiEqualsIgnoreCase(subtags[i], "CN")) return true;
         return false;
-    }
-
-    public static List<String> localesFromEnv(Function<String, String> getEnv) {
-        List<String> out = new ArrayList<>();
-        if (getEnv == null) return out;
-        for (String key : LOCALE_VARIABLES) {
-            String v = getEnv.apply(key);
-            if (v != null && !v.isEmpty()) out.add(v);
-        }
-        return out;
-    }
-
-    public static boolean isMainlandChina(Environment env) {
-        return env != null && isMainlandChina(env.timeZone(), env.locales());
     }
 }

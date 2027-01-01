@@ -98,8 +98,7 @@
   <!--
     The CurseForge API key of this build (protocol/lip-package.7.scd, "CurseForge"), from
     -p:CurseForgeApiKey=...; empty without it. It is written to a generated source file in obj/,
-    never to the repository, and Program gives it to the SDK (CurseForge.ApiKey), which has no
-    key of its own: the package of the SDK never holds one.
+    never to the repository, and only lip uses it: the SDK takes no key.
   -->
   <Target Name="WriteCurseForgeApiKey" BeforeTargets="CoreCompile">
     <PropertyGroup>
@@ -114,9 +113,9 @@
   </Target>
 
   <ItemGroup>
-    <!-- The modules ids and versions of lip-sdk(3). -->
-    <Using Include="Lip.Sdk.Ids" />
-    <Using Include="Lip.Sdk.Versions" />
+    <!-- The SDK. LipHost is its Host, which the namespace Lip.Cli.Host would hide. -->
+    <Using Include="Lip.Sdk" />
+    <Using Include="Lip.Sdk.Host" Alias="LipHost" />
   </ItemGroup>
 
 </Project>

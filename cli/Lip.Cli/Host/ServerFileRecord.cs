@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Internal;
-using Lip.Sdk.PackageFile;
 
 namespace Lip.Cli.Host;
 
@@ -135,7 +134,7 @@ internal static partial class ServerFileRecord {
   /// server of an earlier lip, and its files.
   private static (string? Build, GameBuild GameBuild, List<string>? Legacy) ReadGame(
       IFileSystem fs, string workspace) {
-    using JsonDocument? json = ReadJson(fs, fs.Path.Join(workspace, PackageFile.StateFileName));
+    using JsonDocument? json = ReadJson(fs, fs.Path.Join(workspace, LipClient.StateFileName));
     if (json is null) {
       return (null, GameBuild.Windows, null);
     }

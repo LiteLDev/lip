@@ -1,7 +1,6 @@
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -33,7 +32,7 @@ public class HookConfirmationTests {
 
   [Fact]
   public void HooksHash_IsTheSha256OfTheJcsText() {
-    Hooks hooks = new() { PreInstall = ["echo \"hi\"\n"], PostUninstall = ["x"] };
+    EntryHooks hooks = new() { PreInstall = ["echo \"hi\"\n"], PostUninstall = ["x"] };
 
     // {"post_install":[],"post_uninstall":["x"],"pre_install":["echo \"hi\"\n"],"pre_uninstall":[]}
     string expected = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
@@ -48,12 +47,12 @@ public class HookConfirmationTests {
     AddA();
     Answer("yes");
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Once);
     VerifyRan("a-pre", Times.Once());
     Assert.Equal(
-        HooksHash.Of(new Hooks { PreInstall = ["a-pre"], PreUninstall = ["a-un"] }),
+        HooksHash.Of(new EntryHooks { PreInstall = ["a-pre"], PreUninstall = ["a-un"] }),
         await Recorded());
   }
 
@@ -62,7 +61,7 @@ public class HookConfirmationTests {
     AddA();
     Answer("no");
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
     VerifyRan("a-pre", Times.Never());
     Assert.True(_ws.Exists("a.txt"));
@@ -73,14 +72,14 @@ public class HookConfirmationTests {
   public async Task Update_SameHooks_DoesNotAskAgain_ChangedHooks_Asks() {
     AddA();
     Answer("yes");
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
     AddA("1.1.0");
-    await _ws.Service.Update(["a.zip"], new OperationOptions());
+    await _ws.Service.Update(["a.zip"], new McmodOperationOptions());
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Once);
 
     AddA("1.2.0", preInstall: "a-pre-2");
-    await _ws.Service.Update(["a.zip"], new OperationOptions());
+    await _ws.Service.Update(["a.zip"], new McmodOperationOptions());
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Exactly(2));
     VerifyRan("a-pre-2", Times.Once());
   }
@@ -91,7 +90,7 @@ public class HookConfirmationTests {
     AddA();
     _ws.Confirmer.AssumeYes = true;
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions(AssumeYes: true));
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions(AssumeYes: true));
 
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
     VerifyRan("a-pre", Times.Once());
@@ -103,7 +102,7 @@ public class HookConfirmationTests {
     AddA();
     _ws.Ui.Setup(u => u.Ask(It.IsAny<string>())).ThrowsAsync(new CannotAskException("no tty"));
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
     VerifyRan("a-pre", Times.Once());
   }
@@ -112,8 +111,8 @@ public class HookConfirmationTests {
   public async Task NoHooks_RunsNoHookCommand_NotEvenOnUninstall() {
     AddA();
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions(IgnoreScripts: true));
-    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions(IgnoreScripts: true));
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions(IgnoreScripts: true));
+    await _ws.Service.Uninstall(["example.com/a"], new McmodOperationOptions(IgnoreScripts: true));
 
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
     VerifyRan("a-pre", Times.Never());
@@ -124,9 +123,9 @@ public class HookConfirmationTests {
   public async Task Uninstall_OfConfirmedHooks_DoesNotAsk() {
     AddA();
     Answer("yes");
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
-    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions());
+    await _ws.Service.Uninstall(["example.com/a"], new McmodOperationOptions());
 
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Once);
     VerifyRan("a-un", Times.Once());
@@ -136,7 +135,7 @@ public class HookConfirmationTests {
   public async Task DryRun_AsksNothing_AndRunsNothing() {
     AddA();
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions(DryRun: true));
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions(DryRun: true));
 
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
     VerifyRan("a-pre", Times.Never());
@@ -168,7 +167,7 @@ public class HookConfirmationTests {
         .Callback(() => events.Add("a-pre"))
         .Returns(Task.CompletedTask);
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
     confirmer.Verify(c => c.ConfirmHooksAsync(
         It.Is<IReadOnlyList<HookConfirmation>>(l => l.Count == 1
@@ -184,9 +183,9 @@ public class HookConfirmationTests {
   public async Task Confirmer_ConfirmedHooks_IsAskedWithNoPackage() {
     AddA();
     Mock<IConfirmer> confirmer = UseConfirmer(true);
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
-    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions());
+    await _ws.Service.Uninstall(["example.com/a"], new McmodOperationOptions());
 
     confirmer.Verify(c => c.ConfirmHooksAsync(
         It.Is<IReadOnlyList<HookConfirmation>>(l => l.Count == 0), It.IsAny<CancellationToken>()),
@@ -199,7 +198,7 @@ public class HookConfirmationTests {
     AddA();
     Mock<IConfirmer> confirmer = UseConfirmer(false);
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions(AssumeYes: true));
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions(AssumeYes: true));
 
     confirmer.Verify(c => c.ConfirmHooksAsync(
         It.Is<IReadOnlyList<HookConfirmation>>(l => l.Count == 1), It.IsAny<CancellationToken>()),
@@ -212,7 +211,7 @@ public class HookConfirmationTests {
     AddA();
     UseConfirmer(false);
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions());
 
     VerifyRan("a-pre", Times.Never());
     Assert.True(_ws.Exists("a.txt"));
@@ -233,7 +232,7 @@ public class HookConfirmationTests {
     AddA();
     AddB("1.0.0", "b-pre");
     Mock<IConfirmer> confirmer = UseConfirmer(true);
-    await _ws.Service.Install(["a.zip", "b.zip"], new OperationOptions());
+    await _ws.Service.Install(["a.zip", "b.zip"], new McmodOperationOptions());
     AddA("1.1.0");
     AddB("1.1.0", "b-pre-2");
     confirmer.Reset();
@@ -242,7 +241,7 @@ public class HookConfirmationTests {
             It.IsAny<IReadOnlyList<HookConfirmation>>(), It.IsAny<CancellationToken>()))
         .ReturnsAsync(false);
 
-    await _ws.Service.Update(["a.zip", "b.zip"], new OperationOptions());
+    await _ws.Service.Update(["a.zip", "b.zip"], new McmodOperationOptions());
 
     confirmer.Verify(c => c.ConfirmHooksAsync(
         It.Is<IReadOnlyList<HookConfirmation>>(
@@ -257,8 +256,8 @@ public class HookConfirmationTests {
     AddA();
     Mock<IConfirmer> confirmer = UseConfirmer(true);
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions(DryRun: true));
-    await _ws.Service.Install(["a.zip"], new OperationOptions(IgnoreScripts: true));
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions(DryRun: true));
+    await _ws.Service.Install(["a.zip"], new McmodOperationOptions(IgnoreScripts: true));
 
     confirmer.VerifyNoOtherCalls();
   }
@@ -279,7 +278,7 @@ public class HookConfirmationTests {
     string state = _ws.Fs.File.ReadAllText(_ws.Path(".lip/state.json"));
 
     Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(
-        () => _ws.Service.Install(["a.zip"], new OperationOptions())));
+        () => _ws.Service.Install(["a.zip"], new McmodOperationOptions())));
 
     Assert.False(_ws.Exists("a.txt"));
     Assert.False(_ws.Fs.File.Exists(_ws.JournalPath));

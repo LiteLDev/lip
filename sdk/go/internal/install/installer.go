@@ -15,11 +15,11 @@ import (
 	"sync"
 	"sync/atomic"
 
-	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/hoststream"
+	"github.com/LiteLDev/lip/sdk/go/internal/liperr"
 	"github.com/LiteLDev/lip/sdk/go/internal/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
@@ -170,23 +170,23 @@ func (r *sourceReader) Files() []string {
 func (r *sourceReader) Open(ctx context.Context, file string) ([]byte, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
-			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+			return nil, &liperr.Error{Code: liperr.CodeTaskCancelled, Message: err.Error(), Err: err}
 		}
 	}
 	rc, err := r.src.Open(file)
 	if err != nil {
 		if errors.Is(err, archive.ErrNoFile) {
-			return nil, &lip.Error{Code: lip.CodeNotFound, Message: err.Error(), Err: err}
+			return nil, &liperr.Error{Code: liperr.CodeNotFound, Message: err.Error(), Err: err}
 		}
-		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+		return nil, &liperr.Error{Code: liperr.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
 	defer rc.Close()
 	data, err := io.ReadAll(rc)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
-			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
+			return nil, &liperr.Error{Code: liperr.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
 		}
-		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+		return nil, &liperr.Error{Code: liperr.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
 	return data, nil
 }
@@ -195,9 +195,9 @@ func (r *sourceReader) Open(ctx context.Context, file string) ([]byte, error) {
 func (r *sourceReader) OpenStream(ctx context.Context, file string) (io.ReadCloser, error) {
 	wrap := func(err error) error {
 		if ctx != nil && ctx.Err() != nil {
-			return &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
+			return &liperr.Error{Code: liperr.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
 		}
-		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+		return &liperr.Error{Code: liperr.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
 	if ctx != nil && ctx.Err() != nil {
 		return nil, wrap(ctx.Err())
@@ -205,9 +205,9 @@ func (r *sourceReader) OpenStream(ctx context.Context, file string) (io.ReadClos
 	rc, err := r.src.Open(file)
 	if err != nil {
 		if errors.Is(err, archive.ErrNoFile) {
-			return nil, &lip.Error{Code: lip.CodeNotFound, Message: err.Error(), Err: err}
+			return nil, &liperr.Error{Code: liperr.CodeNotFound, Message: err.Error(), Err: err}
 		}
-		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+		return nil, &liperr.Error{Code: liperr.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
 	return hoststream.Stream(ctx, rc, wrap), nil
 }
@@ -361,7 +361,7 @@ func (in *Installer) CheckAssets(identity, version string, entry *pkgmodel.Entry
 				return &Error{
 					Msg: fmt.Sprintf("Cannot install %s: asset type %q is not supported by this host.",
 						label(identity, version), asset.Type),
-					Code: lip.CodeUnsupportedAsset,
+					Code: liperr.CodeUnsupportedAsset,
 				}
 			}
 		}
@@ -407,7 +407,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 			if errors.As(err, &unavailable) {
 				return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager could not obtain asset %d"+
 					" (%s) of the package, so nothing was changed.", lbl, i, describeAsset(entry, i)), Err: err,
-					Code: lip.CodeDownloadFailed}
+					Code: liperr.CodeDownloadFailed}
 			}
 			return nil, err
 		}
@@ -455,7 +455,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 				return nil, err
 			}
 			return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager could not get the files of the"+
-				" package, so nothing was changed.", lbl), Err: err, Code: lip.CodeDownloadFailed}
+				" package, so nothing was changed.", lbl), Err: err, Code: liperr.CodeDownloadFailed}
 		}
 	}
 
@@ -532,7 +532,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 			cleaned, ok := in.cleanAbsoluteTarget(root, target)
 			if !ok {
 				return &Error{Msg: fmt.Sprintf("Cannot install %s: it places a file at '%s', which is not a"+
-					" valid path. Report this to the author of the package.", lbl, target), Code: lip.CodeFileConflict}
+					" valid path. Report this to the author of the package.", lbl, target), Code: liperr.CodeFileConflict}
 			}
 			spec.target = cleaned
 			k := pathKey(cleaned)
@@ -555,13 +555,13 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at '%s',"+
 				" which is not a valid path inside the workspace (a relative path with '/' separators"+
 				" and without '..'). Report this to the author of the package.", lbl, target),
-				Code: lip.CodeFileConflict}
+				Code: liperr.CodeFileConflict}
 		}
 		if in.aliasesOnWindows(strings.Join(segments, "/")) {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at"+
 				" '%s', which is not a valid path on Windows (a name in it ends with '.' or a"+
 				" space, or contains ':'). Report this to the author of the package.", lbl, target),
-				Code: lip.CodeFileConflict}
+				Code: liperr.CodeFileConflict}
 		}
 		long, ok := in.resolveName(root, strings.Join(segments, "/"), names)
 		if !ok {
@@ -572,7 +572,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		if IsMetaPath(target) {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at '%s',"+
 				" inside %s, which is reserved for the package manager. Report this to the author of the package.",
-				lbl, target, pkgmodel.MetaDir), Code: lip.CodeFileConflict}
+				lbl, target, pkgmodel.MetaDir), Code: liperr.CodeFileConflict}
 		}
 		spec.target = target
 		k := pathKey(target)
@@ -700,7 +700,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it would overwrite files that belong"+
 			" to other installed packages: %s. Uninstall those packages first, or ask the authors"+
 			" of the packages to resolve the conflict.", lbl, strings.Join(conflicts, ", ")),
-			Code: lip.CodeFileConflict}
+			Code: liperr.CodeFileConflict}
 	}
 
 	preserve, err := compileAll(entry.Preserve)
@@ -716,7 +716,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		if !isAbsTarget && !isInside(root, full) {
 			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at"+
 				" '%s', which is outside the workspace. Report this to the author of the package.",
-				lbl, s.target), Code: lip.CodeFileConflict}
+				lbl, s.target), Code: liperr.CodeFileConflict}
 		}
 		if view.DirectoryExists(full) {
 			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes the file '%s', but a"+
@@ -774,7 +774,7 @@ func planPlacement(lbl string, asset int, placement pkgmodel.Placement, files []
 		}
 		return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places the file '%s' of"+
 			" asset %d, but the asset has no such file. Report this to the author of the package.",
-			lbl, placement.Src, asset), Code: lip.CodeInvalidPackage}
+			lbl, placement.Src, asset), Code: liperr.CodeInvalidPackage}
 
 	case pkgmodel.PlacementDirectory:
 		matched := 0
@@ -789,7 +789,7 @@ func planPlacement(lbl string, asset int, placement pkgmodel.Placement, files []
 		if matched == 0 {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places the directory"+
 				" '%s' of asset %d, but the asset has no file below it. Report this to the author of"+
-				" the package.", lbl, placement.Src, asset), Code: lip.CodeInvalidPackage}
+				" the package.", lbl, placement.Src, asset), Code: liperr.CodeInvalidPackage}
 		}
 
 	case pkgmodel.PlacementGlob:
@@ -1243,19 +1243,19 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 				if IsMetaPath(target) {
 					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes '%s', inside %s, which"+
 						" is reserved for the package manager. Report this to the author of the package.", plan.Name, target,
-						pkgmodel.MetaDir), Code: lip.CodeFileConflict}
+						pkgmodel.MetaDir), Code: liperr.CodeFileConflict}
 				}
 			} else if isMetaFullPath(plan.Root, fullPath(plan.Root, target)) {
 				return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes '%s', inside %s, which"+
 					" is reserved for the package manager.", plan.Name, target, pkgmodel.MetaDir),
-					Code: lip.CodeFileConflict}
+					Code: liperr.CodeFileConflict}
 			}
 			overridden := ""
 			if owner, ok := owners.OwnerOf(target); ok && !s.Unowned && !ref.NamesEqual(owner, plan.Name) {
 				if !plan.OverridableOwners[ref.Fold(owner)] {
 					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes '%s', which belongs to"+
 						" %s. Uninstall one of the packages first, or ask the authors of the packages to"+
-						" resolve the conflict.", plan.Name, target, owner), Code: lip.CodeFileConflict}
+						" resolve the conflict.", plan.Name, target, owner), Code: liperr.CodeFileConflict}
 				}
 				overridden = owner
 			}
@@ -1389,7 +1389,7 @@ func (in *Installer) WriteFinalizedFiles(tx *txn.Transaction, root string, write
 			if !ok {
 				return &Error{
 					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': invalid path.", fw.Path),
-					Code: lip.CodeFileConflict,
+					Code: liperr.CodeFileConflict,
 				}
 			}
 			full = fullPath(absRoot, cleaned)
@@ -1397,21 +1397,21 @@ func (in *Installer) WriteFinalizedFiles(tx *txn.Transaction, root string, write
 			if !isSafeRelativePath(p) || in.aliasesOnWindows(p) || IsMetaPath(p) {
 				return &Error{
 					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': invalid path.", fw.Path),
-					Code: lip.CodeFileConflict,
+					Code: liperr.CodeFileConflict,
 				}
 			}
 			long, ok := in.longName(absRoot, p)
 			if !ok || IsMetaPath(long) {
 				return &Error{
 					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': invalid path.", fw.Path),
-					Code: lip.CodeFileConflict,
+					Code: liperr.CodeFileConflict,
 				}
 			}
 			full = fullPath(absRoot, long)
 			if !isInside(absRoot, full) {
 				return &Error{
 					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': outside workspace.", fw.Path),
-					Code: lip.CodeFileConflict,
+					Code: liperr.CodeFileConflict,
 				}
 			}
 		}
@@ -1606,7 +1606,7 @@ func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, co
 			}
 			return &Error{Msg: fmt.Sprintf("In the %s hook of %s, the command '%s' failed. The package manager undoes"+
 				" the file changes of this operation, but not what hook commands changed.",
-				stage, name, command), Err: err, Code: lip.CodeHookFailed}
+				stage, name, command), Err: err, Code: liperr.CodeHookFailed}
 		}
 		finished = i + 1
 	}

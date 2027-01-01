@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 using Semver;
 
 namespace Lip.Sdk.Tests.Acceptance;
@@ -70,7 +70,7 @@ public sealed class HostGameTests : IDisposable {
   public async Task Setup_DryRun_GameAlone_DownloadsNoBuildOfTheGame() {
     // Act
     await Record.ExceptionAsync(() => _ws.Client.Setup(
-        new SetupRequest(SemVersion.Parse("1.21.0"), GameBuild.Windows, Loader: false),
+        new McmodSetupRequest(SemVersion.Parse("1.21.0"), GameBuild.Windows, Loader: false),
         dryRun: true,
         cancellationToken: TestContext.Current.CancellationToken,
         acceptEula: true));

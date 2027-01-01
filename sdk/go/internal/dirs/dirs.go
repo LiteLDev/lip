@@ -6,7 +6,7 @@ package dirs
 import (
 	"errors"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
 )
 

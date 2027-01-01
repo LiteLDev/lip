@@ -11,8 +11,7 @@
 # editor, package file draft editor, environment, daemon, interface and self-update. The Core SDKs use
 # only the other entries, and those only through their host (lip-sdk(3), "Host interfaces"): files below the
 # directories that the host gives and the workspace (.lip/ and generic self/zip placements), HTTP
-# through the transport of the host, environment variables only as Environment.getEnv gives them, and
-# no program.
+# through the transport of the host, and no program.
 #
 # Placeholders:
 #   <config>     config directory:  %APPDATA%\lip            | ${XDG_CONFIG_HOME}/lip      (lip-userspace(7))
@@ -178,8 +177,7 @@ env:
     - NO_PROXY           # host (lip); lip(1), ENVIRONMENT (lowercase alias no_proxy also honored on POSIX)
     - GATEWAY_INTERFACE  # host (lip); lip(1), ENVIRONMENT (HTTP_PROXY is then ignored)
     - TZ                 # host (lip); config.toml(5), "Region"
-    # The SDKs read no variable themselves: they see the proxy variables only as Environment.getEnv of
-    # their host gives them (lip(1), ENVIRONMENT; lip-sdk(3), "Host interfaces").
+    # The SDKs read no variable, and see none through their host (lip-sdk(3), "Host interfaces").
     # Debug builds only (#if DEBUG), absent from release builds, which are what protocol/ governs:
     - LIP_DAEMON_ENDPOINT          # host (lip); cli/Lip.Cli/Daemon/DaemonEndpoint.cs
     - LIP_SELF_UPDATE_REPOSITORY   # host (lip); cli/Lip.Cli/Infrastructure/LipClientSelfUpdate.cs

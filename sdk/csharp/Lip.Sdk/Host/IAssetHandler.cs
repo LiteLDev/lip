@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// Request passed to IAssetHandler.PlanInstallAsync during early validation
 /// (protocol/lip-sdk.3.scd, "Host interfaces").
@@ -47,7 +47,7 @@ public sealed record AssetFinalizeRequest(
 /// "Host interfaces").
 public sealed record FileWrite(string Path, byte[] Content);
 
-/// Request passed to IAssetHandler.ScanUnownedAsync during Engine.AdoptAsync
+/// Request passed to IAssetHandler.ScanUnownedAsync during LipClient.AdoptAsync
 /// (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed record UnownedScanRequest(
     string Workspace,
@@ -70,7 +70,7 @@ public sealed record AdoptedContent(
     IReadOnlyDictionary<string, JsonElement>? AssetData = null);
 
 /// Handles non-built-in asset types (any asset type other than "self" and "zip") in two
-/// transactional phases and discovers unowned content during Engine.AdoptAsync
+/// transactional phases and discovers unowned content during LipClient.AdoptAsync
 /// (protocol/lip-sdk.3.scd, "Host interfaces").
 public interface IAssetHandler {
   bool Handles(string assetType);

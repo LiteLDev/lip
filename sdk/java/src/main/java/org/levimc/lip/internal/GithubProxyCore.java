@@ -3,7 +3,6 @@ package org.levimc.lip.internal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
-import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 import org.levimc.lip.ErrorCodes;
@@ -11,19 +10,14 @@ import org.levimc.lip.LipException;
 
 /** Internal GitHub proxy logic shared by config, sources, and engine. */
 public final class GithubProxyCore {
-    public static final String AUTOMATIC = "https://gh-proxy.org/https://github.com";
-    public static final String DEFAULT = AUTOMATIC;
+    /** What {@link #normalize} gives for a blank value. */
+    public static final String DEFAULT = "https://gh-proxy.org/https://github.com";
 
     private static final Pattern URI_SYNTAX = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*");
     private static final Pattern SCHEME = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:");
     private static final String[] ENDINGS = {"/https://github.com", "/github.com"};
 
     private GithubProxyCore() {
-    }
-
-    public static String effective(String value, boolean configured, BooleanSupplier inMainlandChina) {
-        if (configured) return value == null ? "" : value;
-        return inMainlandChina != null && inMainlandChina.getAsBoolean() ? AUTOMATIC : "";
     }
 
     public static String normalize(String raw) throws LipException {
@@ -79,9 +73,8 @@ public final class GithubProxyCore {
         }
     }
 
-    public static String describe(String value, boolean configured) {
-        if (!configured) return "(not configured)";
-        if (value == null || value.isEmpty()) return "(empty: GitHub is reached directly)";
+    /** Names the proxy {@code value} in a message without its path and credentials. */
+    public static String describe(String value) {
         try {
             URI u = new URI(value);
             if (u.isAbsolute() && u.getRawAuthority() != null && !u.getRawAuthority().isEmpty()) {

@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using SdkEngine = Lip.Sdk.Engine.Engine;
+using Lip.Sdk.Internal.Engine;
 
 namespace Lip.Sdk.Tests.Engine;
 
@@ -18,7 +16,7 @@ public sealed class ConcurrentOperationTests {
 
   private static ConcurrentCall Call(string op, params string[] requests) => new(op, requests);
 
-  private static Task<string> Start(ConcurrentWorkspace ws, SdkEngine engine, ConcurrentCall call) =>
+  private static Task<string> Start(ConcurrentWorkspace ws, WorkspaceLip engine, ConcurrentCall call) =>
       Task.Run(() => ws.Outcome(engine, call, Ct), Ct);
 
   /// Waits until the asset is requested, failing when the call ends before.
@@ -80,7 +78,7 @@ public sealed class ConcurrentOperationTests {
         [package], op == "update" ? [new ConcurrentPackage("a", Asset: "old")] : []);
     ws.Ws.AcceptGame = true;
     SortedDictionary<string, string> before = ws.Snapshot();
-    SdkEngine engine = ws.Open();
+    WorkspaceLip engine = ws.Open();
 
     FileStream held = ws.HoldLock();
     Task<string> call = op == "setup"
@@ -275,7 +273,7 @@ public sealed class ConcurrentOperationTests {
       "uninstall" => Call(op, "a"),
       _ => Call(op),
     };
-    SdkEngine engine = ws.Open();
+    WorkspaceLip engine = ws.Open();
     Task<string> waiting = Task.Run(() => ws.Outcome(engine, call, cancel.Token), Ct);
     try {
       if (op == "install") {
@@ -303,7 +301,7 @@ public sealed class ConcurrentOperationTests {
     using ConcurrentWorkspace ws = new([new("b"), new("holder", Hook: "hold")]);
     Func<Task> release = await Hold(ws, inProcess);
     try {
-      SdkEngine engine = ws.Ws.Open(new EngineOptions("server", ConformanceEngine.Platform));
+      WorkspaceLip engine = ws.Ws.Open(new HostProfile("server", ConformanceEngine.Platform));
       Assert.Equal(
           ErrorCodes.PkgWorkspaceLocked,
           await Start(ws, engine, Call("install", "b")).WaitAsync(s_patience, Ct));
@@ -319,7 +317,7 @@ public sealed class ConcurrentOperationTests {
   public async Task DryRunAndPlan_TakeNoLock() {
     using ConcurrentWorkspace ws = new([new("b")]);
     using FileStream held = ws.HoldLock();
-    SdkEngine engine = ws.Open();
+    WorkspaceLip engine = ws.Open();
     string[] requests = [ConcurrentPackage.IdOf("b")];
     Assert.Single(await engine.PlanAsync(requests, false, Ct).WaitAsync(s_patience, Ct));
     await engine.InstallAsync(requests, new OperationOptions(DryRun: true), Ct)
@@ -371,7 +369,7 @@ public sealed class ConcurrentOperationTests {
       return 0;
     };
 
-    SdkEngine engine = ws.Open();
+    WorkspaceLip engine = ws.Open();
     Task<string> first = Task.Run(() => ws.Outcome(engine, Call("install", "a"), cancel.Token), Ct);
     await Task.WhenAny(entered.Task, first).WaitAsync(s_patience, Ct);
     Task<string> second = Start(ws, engine, Call("install", "b"));

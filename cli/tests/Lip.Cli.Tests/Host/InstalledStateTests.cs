@@ -2,9 +2,7 @@ using System.IO.Abstractions.TestingHelpers;
 using Lip.Cli.Host;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tests.Tui;
-using Lip.Sdk;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Moq;
 using IFileDownloader = Lip.Cli.Infrastructure.IFileDownloader;
 using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
@@ -12,7 +10,7 @@ using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
 namespace Lip.Cli.Tests.Host;
 
 /// What the interface reads of a workspace in one read of its state file is what the engine
-/// tells (protocol/lip-sdk.3.scd, "engine").
+/// tells (protocol/lip-sdk.3.scd, "Lip").
 public sealed class InstalledStateTests {
   private const string State = """
       { "format": 4, "side": "server", "platform": "win-x64",
@@ -62,9 +60,8 @@ public sealed class InstalledStateTests {
 
     CancellationToken token = TestContext.Current.CancellationToken;
     using (SdkTestHooks.Use(_fs)) {
-      Engine engine = _client.OpenEngine();
-      GameVersion? game = await engine.GameAsync(token);
-      IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(token);
+      GameVersion? game = await _client.Lip.GameAsync(_client.WorkspaceRoot, token);
+      IReadOnlyList<InstalledPackage> packages = await _client.Lip.PackagesAsync(_client.WorkspaceRoot, token);
       _fs.Clear();
 
       InstalledState installed = await _client.ReadInstalledAsync(withState: true, token);
@@ -85,10 +82,9 @@ public sealed class InstalledStateTests {
     Write(state);
     CancellationToken token = TestContext.Current.CancellationToken;
     using (SdkTestHooks.Use(_fs)) {
-      Engine engine = _client.OpenEngine();
       LipException expected = await Assert.ThrowsAnyAsync<LipException>(async () => {
-        await engine.GameAsync(token);
-        await engine.PackagesAsync(token);
+        await _client.Lip.GameAsync(_client.WorkspaceRoot, token);
+        await _client.Lip.PackagesAsync(_client.WorkspaceRoot, token);
       });
 
       LipException actual = await Assert.ThrowsAnyAsync<LipException>(

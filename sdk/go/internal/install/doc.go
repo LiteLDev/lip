@@ -5,6 +5,6 @@
 //
 // Built-in asset types are "self" and "zip" only; every other asset type is
 // delegated to host.AssetHandler in two transactional phases (PlanInstall and
-// FinalizeAssets). Protected directories (EngineOptions.ProtectedDirs) are
+// FinalizeAssets). Protected directories (host.Profile.ProtectedDirs) are
 // never matched by purge globs or removed by empty-directory cleanup.
 package install

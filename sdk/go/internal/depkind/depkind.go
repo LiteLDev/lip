@@ -287,8 +287,8 @@ const (
 	// "Remote repositories"), or for a project of CurseForge its files; for
 	// every package but the game, github.com/LiteLDev included.
 	SourceGit VersionSource = iota
-	// SourceGame: the versions of the game (catalog.Client.GameVersions);
-	// neither the catalogue nor a repository is read.
+	// SourceGame: the versions of the game; neither the catalogue nor a
+	// repository is read.
 	SourceGame
 )
 
@@ -303,8 +303,8 @@ func (s VersionSource) String() string {
 // VersionSourceOf is where the versions of a package id are listed: the
 // game for MinecraftID and BDSID (compared ASCII case-insensitively, a
 // short id expanded first); the git version tags of its source for any
-// other id. The catalogue may list the versions of a package
-// (catalog.Client.PackageVersions) for an interface, never for resolution.
+// other id. The catalogue may list the versions of a package for an
+// interface, never for resolution.
 func VersionSourceOf(id string) VersionSource {
 	id = strings.TrimSpace(id)
 	if i := strings.IndexAny(id, "#@"); i >= 0 {

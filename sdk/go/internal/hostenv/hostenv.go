@@ -5,75 +5,31 @@ package hostenv
 import (
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/internal/envproxy"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 )
 
 const (
 	DefaultAppName   = "lip"
 	DefaultUserAgent = "lip"
-	DefaultPlatform  = "win-x64"
 )
 
 func AppName(e host.Environment) string {
-	if e != nil {
-		if s := strings.TrimSpace(e.AppName()); s != "" {
-			return s
-		}
+	if s := strings.TrimSpace(e.AppName); s != "" {
+		return s
 	}
 	return DefaultAppName
 }
 
 func UserAgent(e host.Environment) string {
-	if e != nil {
-		if s := strings.TrimSpace(e.UserAgent()); s != "" {
-			return s
-		}
+	if s := strings.TrimSpace(e.UserAgent); s != "" {
+		return s
 	}
 	return DefaultUserAgent
 }
 
-func Platform(e host.Environment) string {
-	if e != nil {
-		if s := strings.TrimSpace(e.Platform()); s != "" {
-			return s
-		}
-	}
-	return DefaultPlatform
-}
-
-func CacheDir(e host.Environment) string {
-	if e == nil {
-		return ""
-	}
-	return strings.TrimSpace(e.CacheDir())
-}
-
-func DataDir(e host.Environment) string {
-	if e == nil {
-		return ""
-	}
-	return strings.TrimSpace(e.DataDir())
-}
-
-func StateDir(e host.Environment) string {
-	if e == nil {
-		return ""
-	}
-	return strings.TrimSpace(e.StateDir())
-}
-
-// ProxyFor resolves the HTTP proxy for u according to protocol/lip-sdk.3.scd:
-// proxy variables from e.GetEnv first, then e.ProxyFor.
-func ProxyFor(e host.Environment, u *url.URL) (*url.URL, error) {
-	if e == nil || u == nil {
-		return nil, nil
-	}
-	return envproxy.For(u, e.GetEnv, e.ProxyFor)
-}
+func CacheDir(e host.Environment) string { return strings.TrimSpace(e.CacheDir) }
 
 const maxRedirects = 10
 
@@ -88,35 +44,18 @@ func CheckRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// RoundTripper returns an http.RoundTripper backed by e.Transport() (or a
-// default transport using ProxyFor(e)) that sets User-Agent when absent.
-func RoundTripper(e host.Environment) http.RoundTripper {
-	var base http.RoundTripper
-	if e != nil {
-		base = e.Transport()
-	}
-	if base == nil {
-		t := http.DefaultTransport.(*http.Transport).Clone()
-		t.MaxIdleConnsPerHost = 16
-		t.Proxy = func(req *http.Request) (*url.URL, error) {
-			return ProxyFor(e, req.URL)
-		}
-		base = t
-	}
-	return &envTransport{env: e, base: base}
-}
+// RoundTripper returns an http.RoundTripper backed by e.Transport that sets
+// User-Agent when absent.
+func RoundTripper(e host.Environment) http.RoundTripper { return &envTransport{env: e} }
 
-type envTransport struct {
-	env  host.Environment
-	base http.RoundTripper
-}
+type envTransport struct{ env host.Environment }
 
 func (t *envTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Header.Get("User-Agent") == "" {
 		req = req.Clone(req.Context())
 		req.Header.Set("User-Agent", UserAgent(t.env))
 	}
-	return t.base.RoundTrip(req)
+	return t.env.Transport.RoundTrip(req)
 }
 
 // HTTPClient returns an *http.Client using RoundTripper(e) and CheckRedirect.

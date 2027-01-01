@@ -1,8 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
 using Lip.Cli.Host;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Ids;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -24,8 +22,8 @@ public class ListCommand(LipWorkspace workspace, CommandOutput output)
 
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    Engine engine = _workspace.OpenEngine();
-    InstalledList packages = await engine.ListAsync(cancellationToken);
+    InstalledList packages =
+        await _workspace.Lip.ListAsync(_workspace.WorkspaceRoot, cancellationToken);
 
     if (settings.Json) {
       _output.Out.WriteLine(JsonSerializer.Serialize(
@@ -34,7 +32,7 @@ public class ListCommand(LipWorkspace workspace, CommandOutput output)
     } else {
       Tree explicitTree = new("User-Requested");
       foreach (string package in packages.Explicit) {
-        explicitTree.AddNode(Ids.DisplayId(package));
+        explicitTree.AddNode(LipClient.DisplayId(package));
       }
 
       if (packages.Explicit.Count == 0) {
@@ -43,7 +41,7 @@ public class ListCommand(LipWorkspace workspace, CommandOutput output)
 
       Tree implicitTree = new("Dependencies");
       foreach (string package in packages.Implicit) {
-        implicitTree.AddNode(Ids.DisplayId(package));
+        implicitTree.AddNode(LipClient.DisplayId(package));
       }
 
       if (packages.Implicit.Count == 0) {

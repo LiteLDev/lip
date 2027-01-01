@@ -94,67 +94,60 @@ The C#, Go, and Java SDKs SHALL expose the exact public types and members declar
 - **WHEN** the public API surface audit runs
 - **THEN** every declared type and member matches with zero missing or undeclared public items
 
-### Requirement: REQ-CFG-001 Configuration Stored by the Host
-WHEN a caller reads or changes the configuration through an SDK, the `lip` SDK SHALL read and change it only through `Host.configProvider`, passing the absolute path of the workspace for the workspace scope and no path for the user scope.
+### Requirement: REQ-SDK-004 One Lip for Several Workspaces
+WHEN operations of one `Lip` run on several workspaces, in turn or at the same time, the `lip` SDK SHALL give each operation the result that it has with a `Lip` of its own.
 
-#### Scenario: Setting a key of each scope
-- **GIVEN** a host with a `ConfigProvider` and a `ConfigStore` opened with a workspace
-- **WHEN** the caller sets `language` in the user scope and `restart` in the workspace scope
-- **THEN** the `ConfigProvider` receives `language` without a workspace and `restart` with the absolute path of the workspace
-- **AND** the SDK creates no configuration file
+#### Scenario: Two workspaces in turn
+- **GIVEN** one `Lip` and two workspaces with different installed packages
+- **WHEN** the host plans an installation in the first, installs a package in the second, and carries out the plan in the first
+- **THEN** each workspace holds exactly the packages that its own operations installed
 
-### Requirement: REQ-CFG-002 Validation Before Storage
-IF a caller names a key that is not of the scope, gives an invalid value, or uses the workspace scope without a workspace, THEN the `lip` SDK SHALL fail with `ERR_PKG_INVALID_ARGUMENT`, or with `ERR_PKG_INVALID_GITHUB_PROXY` for a value of `github_proxy`, without calling the `ConfigProvider`.
+#### Scenario: Two workspaces at the same time
+- **GIVEN** one `Lip` and two workspaces
+- **WHEN** an installation runs in each at the same time
+- **THEN** both succeed and neither waits for the workspace lock of the other
 
-#### Scenario: Invalid language
-- **GIVEN** a host with a `ConfigProvider`
-- **WHEN** the caller sets `language` to `fr`
-- **THEN** the call fails with `ERR_PKG_INVALID_ARGUMENT` and the `ConfigProvider` receives no call
+### Requirement: REQ-SDK-005 Invalid Host Rejected
+IF a `Host` has no `environment` or `profile`, an `environment` without a `cacheDir` or a `transport`, or a `profile` whose `side` is neither `server` nor `client` or whose `platform` is empty, THEN the `lip` SDK SHALL fail to create a `Lip` with `ERR_PKG_INVALID_ARGUMENT`.
 
-### Requirement: REQ-CFG-003 Invalid Stored Values
-IF the `ConfigProvider` gives a value that is not valid for its key, THEN the `lip` SDK SHALL treat the key as not set and report a warning that names the key.
+#### Scenario: An unknown side
+- **GIVEN** a `Host` whose `profile.side` is `desktop`
+- **WHEN** the host creates a `Lip`
+- **THEN** creating it fails with `ERR_PKG_INVALID_ARGUMENT`
 
-#### Scenario: Invalid stored value and unknown key
-- **GIVEN** a `ConfigProvider` that stores `run_hooks` as `maybe` and a key `other`
-- **WHEN** the caller lists the user scope
-- **THEN** `run_hooks` has its default `true`, one warning is reported, and `other` is not listed
+#### Scenario: No cache directory
+- **GIVEN** a `Host` whose `environment.cacheDir` is empty
+- **WHEN** the host creates a `Lip`
+- **THEN** creating it fails with `ERR_PKG_INVALID_ARGUMENT`
 
-### Requirement: REQ-CFG-004 Host Without a Configuration
-WHERE the host has no `ConfigProvider`, the `lip` SDK SHALL read every key as not set and fail with `ERR_PKG_OPERATION_FAILED` when a caller sets or deletes a key.
+### Requirement: REQ-CFG-005 GitHub Proxy of the Host
+WHEN an SDK sends a GitHub request, the `lip` SDK SHALL send it as `Host.config.githubProxy` says, and directly when that is empty or `Host.config` is absent.
 
-#### Scenario: No provider
-- **GIVEN** a host without a `ConfigProvider`
-- **WHEN** the caller lists the user scope and then sets `language` to `en`
-- **THEN** the list has the defaults and the change fails with `ERR_PKG_OPERATION_FAILED`
+#### Scenario: A proxy
+- **GIVEN** a `Host.config` with a `githubProxy`
+- **WHEN** an installation requests a package of GitHub
+- **THEN** the request goes through that proxy
 
-### Requirement: REQ-CFG-005 GitHub Proxy of an Operation
-WHEN an engine plans or carries out an installation, an update, an uninstallation or a setup, the `lip` SDK SHALL send GitHub requests as `EngineOptions.githubProxy` says when it is present, otherwise as the `github_proxy` of the user configuration at the start of the operation says, and directly when the host has no `ConfigProvider`.
-
-#### Scenario: The option wins
-- **GIVEN** a stored `github_proxy` and an empty `EngineOptions.githubProxy`
+#### Scenario: No configuration
+- **GIVEN** a host without a `Host.config`
 - **WHEN** an installation requests a package of GitHub
 - **THEN** the request goes to GitHub directly
 
-#### Scenario: A change applies to the next operation
-- **GIVEN** an open engine without `EngineOptions.githubProxy`
-- **WHEN** the host changes the stored `github_proxy` between two operations
-- **THEN** the second operation uses the new value
-
 ### Requirement: REQ-CFG-006 Hook Commands Turned Off
-WHILE `run_hooks` of the user configuration is `false`, the `lip` SDK SHALL carry out installations, updates, uninstallations and setups as with `OperationOptions.ignoreScripts`.
+WHILE `Host.config.ignoreScripts` is `true`, the `lip` SDK SHALL carry out installations, updates, uninstallations and setups as with `OperationOptions.ignoreScripts`.
 
 #### Scenario: Hooks turned off
-- **GIVEN** a stored `run_hooks` of `false` and a package with an installation hook
-- **WHEN** the package is installed without `ignoreScripts`
+- **GIVEN** a `Host.config` whose `ignoreScripts` is `true` and a package with an installation hook
+- **WHEN** the package is installed without `OperationOptions.ignoreScripts`
 - **THEN** the package is installed and no hook command runs
 
-### Requirement: REQ-CFG-007 Failure of the Host Configuration
-IF the `ConfigProvider` fails, THEN the `lip` SDK SHALL fail with the error of the host, leaving the workspace unchanged when an engine operation needed the configuration.
+### Requirement: REQ-CFG-008 Invalid GitHub Proxy of the Host
+IF `Host.config.githubProxy` is neither empty nor a valid `github_proxy`, THEN the `lip` SDK SHALL fail to create a `Lip` with `ERR_PKG_INVALID_GITHUB_PROXY`.
 
-#### Scenario: Unreadable settings
-- **GIVEN** a `ConfigProvider` whose reads fail with the code `ERR_HOST_CONFIG`
-- **WHEN** a package is installed
-- **THEN** the installation fails with `ERR_HOST_CONFIG` and the workspace is unchanged
+#### Scenario: A proxy without a scheme
+- **GIVEN** a `Host.config` whose `githubProxy` is `example.com/mirror`
+- **WHEN** the host creates a `Lip`
+- **THEN** creating it fails with `ERR_PKG_INVALID_GITHUB_PROXY`
 
 ### Requirement: REQ-CLI-001 Stream Separation and Exit Status
 WHEN any `lip` command executes, the `lip` CLI SHALL write command results exclusively to `stdout`, write user-facing diagnostics and errors exclusively to `stderr`, and exit with `0` on success or a documented non-zero status code per `lip(1)` on failure.
@@ -209,41 +202,41 @@ WHEN an uninstall operation runs, the `lip` engine SHALL keep the game and its s
 - **THEN** the operation succeeds, reads no builds list, and leaves the game record unchanged
 
 ### Requirement: REQ-WKS-005 Planning Stops After Resolution
-WHEN `Engine.plan` or `Engine.planSetup` runs, the `lip` engine SHALL return the resolved package changes after rejecting unsupported asset types with `ERR_PKG_UNSUPPORTED_ASSET` and reporting the planned changes and the hook commands needing confirmation, without downloading assets or calling `AssetHandler.planInstall`.
+WHEN `Lip.plan` or `Lip.planSetup` runs, the `lip` engine SHALL return the resolved package changes after rejecting unsupported asset types with `ERR_PKG_UNSUPPORTED_ASSET` and reporting the planned changes and the hook commands needing confirmation, without downloading assets or calling `AssetHandler.planInstall`.
 
 #### Scenario: Plan without asset downloads
 - **GIVEN** a package with a downloadable asset, a host-handled asset, and an unconfirmed hook command
-- **WHEN** `Engine.plan` or `Engine.planSetup` plans its installation
+- **WHEN** `Lip.plan` or `Lip.planSetup` plans its installation
 - **THEN** the result lists the package, the reporter receives the hook command, no asset is downloaded, and `planInstall` is not called
 
 #### Scenario: Unsupported asset type in a plan
 - **GIVEN** a package with an asset type that no `AssetHandler` handles
-- **WHEN** `Engine.plan` plans its installation
+- **WHEN** `Lip.plan` plans its installation
 - **THEN** planning fails with `ERR_PKG_UNSUPPORTED_ASSET`
 
 #### Scenario: Dry run still validates assets
 - **GIVEN** a package with a host-handled asset
-- **WHEN** `Engine.install` runs with `dryRun`
+- **WHEN** `Lip.install` runs with `dryRun`
 - **THEN** `AssetHandler.planInstall` is called
 
 ### Requirement: REQ-WKS-006 Concurrent Preparation Outside the Lock
-WHERE `EngineOptions.concurrent` is enabled, WHEN `Engine.install`, `Engine.update`, or `Engine.setup` runs without `dryRun` and no interrupted operation needs recovery, the `lip` engine SHALL resolve the requests and download their assets into the cache before taking the workspace lock, without writing to the workspace or calling `Confirmer`, `AssetHandler`, or `GameProvider.install`.
+WHERE `Host.profile.concurrent` is enabled, WHEN `Lip.install`, `Lip.update`, or `Lip.setup` runs without `dryRun` and no interrupted operation needs recovery, the `lip` engine SHALL resolve the requests and download their assets into the cache before taking the workspace lock, without writing to the workspace or calling `Confirmer`, `AssetHandler`, or `GameProvider.install`.
 
 #### Scenario: Overlapping downloads on one workspace
-- **GIVEN** two engines with `concurrent` enabled on the same workspace
-- **WHEN** each installs a different package at the same time
+- **GIVEN** a `Lip` with `concurrent` enabled
+- **WHEN** it installs two different packages in one workspace at the same time
 - **THEN** both asset downloads are in progress at once and both packages end up installed
 
 #### Scenario: Preparation skipped while an interrupted operation needs recovery
-- **GIVEN** an engine with `concurrent` enabled and a workspace that an interrupted operation left unrecovered
+- **GIVEN** a `Lip` with `concurrent` enabled and a workspace that an interrupted operation left unrecovered
 - **WHEN** an install runs
-- **THEN** the engine downloads nothing before it holds the workspace lock and has recovered that operation
+- **THEN** it downloads nothing before it holds the workspace lock and has recovered that operation
 
 ### Requirement: REQ-WKS-007 Concurrent Operations Queue for the Lock
-WHERE `EngineOptions.concurrent` is enabled, WHEN another operation holds the workspace lock, the `lip` engine SHALL wait for the lock in arrival order within the process until it is free or the call is cancelled, and then carry out the whole operation on the state read under the lock, discarding errors seen before the lock was taken.
+WHERE `Host.profile.concurrent` is enabled, WHEN another operation holds the workspace lock, the `lip` engine SHALL wait for the lock in arrival order within the process until it is free or the call is cancelled, and then carry out the whole operation on the state read under the lock, discarding errors seen before the lock was taken.
 
 #### Scenario: Waiting instead of failing
-- **GIVEN** an engine with `concurrent` enabled and another operation holding the workspace lock
+- **GIVEN** a `Lip` with `concurrent` enabled and another operation holding the workspace lock
 - **WHEN** `install`, `update`, `uninstall`, `setup`, `adopt`, `recover`, or `releaseLocalOwner` is called
 - **THEN** the call waits and proceeds once the lock is released
 
@@ -258,7 +251,7 @@ WHERE `EngineOptions.concurrent` is enabled, WHEN another operation holds the wo
 - **THEN** one succeeds and the other fails with `ERR_PKG_ALREADY_INSTALLED`
 
 #### Scenario: Default mode still fails at once
-- **GIVEN** an engine without `concurrent` and another operation holding the workspace lock
+- **GIVEN** a `Lip` without `concurrent` and another operation holding the workspace lock
 - **WHEN** an install runs
 - **THEN** it fails at once with `ERR_PKG_WORKSPACE_LOCKED`
 

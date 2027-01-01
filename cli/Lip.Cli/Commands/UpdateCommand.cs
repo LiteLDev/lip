@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Engine;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
@@ -40,14 +39,15 @@ public class UpdateCommand(LipWorkspace workspace, IUserInteraction userInteract
     LipClients.UseOptions(
         _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.Always,
         dryRun: settings.DryRun);
-    Engine engine = _workspace.OpenEngine();
+    LipClient lip = await _workspace.ConfiguredLipAsync(cancellationToken);
     if (!settings.DryRun) {
       await LipClients.ConfirmLeftOutForPlanAsync(
-          _workspace, engine, settings.Packages, update: true, cancellationToken);
+          _workspace, lip, settings.Packages, update: true, cancellationToken);
     }
 
     using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
-    await engine.UpdateAsync(
+    await lip.UpdateAsync(
+        _workspace.WorkspaceRoot,
         settings.Packages,
         new OperationOptions(settings.DryRun, settings.NoHooks),
         cancellationToken);

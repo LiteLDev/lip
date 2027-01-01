@@ -2,8 +2,8 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Sources;
 using Moq;
 using Semver;
 

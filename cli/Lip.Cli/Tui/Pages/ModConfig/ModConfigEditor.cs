@@ -6,13 +6,11 @@ using Lip.Cli.Internal;
 using Lip.Cli.Modules.ModConfig;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk;
-using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
 /// The mod part of the Config page: delegates file listing, reading, schema validation, editing,
-/// and saving to Lip.Sdk.ModConfig.
+/// and saving to ModConfig.
 public sealed class ModConfigEditor {
   private enum Saved {
     Written,
@@ -185,8 +183,7 @@ public sealed class ModConfigEditor {
     string root = client.WorkspaceRoot;
     Context.Background(
         async () => {
-          Engine engine = client.OpenEngine();
-          IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
+          IReadOnlyList<InstalledPackage> packages = await client.Lip.PackagesAsync(root);
           SortedSet<string> modNames = new(StringComparer.OrdinalIgnoreCase);
           foreach (InstalledPackage pkg in packages) {
             foreach (string f in pkg.Files) {
@@ -286,7 +283,7 @@ public sealed class ModConfigEditor {
     }
 
     LipWorkspace client = Context.Client;
-    SchemaSource source = new(item.ModDirectory, client.Host);
+    SchemaSource source = new(item.ModDirectory, client.Host.Environment);
     Context.Background(
         async () => {
           if (!client.FileSystem.File.Exists(fullPath)) {
@@ -374,7 +371,7 @@ public sealed class ModConfigEditor {
     string title = ModConfigText.SaveTitle(rel);
     string? sourceText = _text;
     LipWorkspace client = Context.Client;
-    SchemaSource schemaSource = new(item.ModDirectory, client.Host);
+    SchemaSource schemaSource = new(item.ModDirectory, client.Host.Environment);
     string? writtenText = null;
     Context.RunOperation(
         title,

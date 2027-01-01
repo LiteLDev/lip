@@ -1,10 +1,9 @@
 using System.Text.Json;
-using Lip.Sdk.Git;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Storage;
 
 namespace Lip.Sdk.Tests;
 
@@ -98,7 +97,7 @@ public class ProgressTests {
     Assert.Equal("ERR_TOML_PARSE", new TomlFormatException("m").Code);
     Assert.Equal("ERR_PKG_UNRESOLVED", new DependencyResolutionException("m").Code);
     Assert.Equal(
-        "ERR_PKG_OPERATION_FAILED", new Lip.Sdk.Mcmod.Install.McmodInstallException("m").Code);
+        "ERR_PKG_OPERATION_FAILED", new Lip.Sdk.Internal.Mcmod.Install.McmodInstallException("m").Code);
     Assert.Equal("ERR_PKG_DOWNLOAD_FAILED", new GitProtocolException("m").Code);
     Assert.Equal("ERR_PKG_DOWNLOAD_FAILED", new ArchiveUnavailableException("m").Code);
     Assert.Equal(

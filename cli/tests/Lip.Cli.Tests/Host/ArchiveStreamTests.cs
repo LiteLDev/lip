@@ -6,14 +6,11 @@ using System.IO.Compression;
 using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Tests.Infrastructure;
-using Lip.Sdk;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Tests.Host;
 
 // REQ-SDK-003
-/// Local content and host-handled assets read through streams (protocol/lip-sdk.3.scd, "host";
+/// Local content and host-handled assets read through streams (protocol/lip-sdk.3.scd, "Host interfaces";
 /// protocol/lip-package.7.scd, "Content packages", "Local paths").
 public sealed class ArchiveStreamTests : IDisposable {
   private const string PackA = "11111111-2222-3333-4444-555555555555";
@@ -21,9 +18,9 @@ public sealed class ArchiveStreamTests : IDisposable {
   private const string Mod = """{ "name": "MyMod", "version": "1.2.3" }""";
 
   private readonly string _root = Directory.CreateTempSubdirectory("lip-archive-tests-").FullName;
-  private readonly RootedEnvironment _env;
+  private readonly HostEnvironment _env;
 
-  public ArchiveStreamTests() => _env = new RootedEnvironment(_root);
+  public ArchiveStreamTests() => _env = RootedEnvironment.At(_root);
 
   public void Dispose() => Directory.Delete(_root, recursive: true);
 
@@ -381,19 +378,19 @@ public sealed class ArchiveStreamTests : IDisposable {
           "game": { "build": "1.26.60.6", "build_hint": "windows" }, "packages": [] }
         """));
     FileSystem fs = new();
-    Engine engine = EngineFactory.Open(workspace, new EngineOptions("server", "win-x64", ""),
-        new HostServices(
-            _env,
-            GameProvider: new FakeGameProvider(fs),
-            AssetHandler: new CliAssetHandler(fs, _env.CacheDir),
-            SourceProvider: new CliSourceProvider(fs, _env, "")));
+    LipClient lip = new(new LipHost(
+        _env,
+        LipClients.Profile,
+        GameProvider: new FakeGameProvider(fs),
+        AssetHandler: new CliAssetHandler(fs, _env.CacheDir),
+        SourceProvider: new CliSourceProvider(fs, _env, "")));
     string addon = Write("addon.mcaddon", Archives.Zip(CompressionLevel.Optimal,
         ("a.mcpack", Archives.Zip(
             CompressionLevel.Fastest, F("manifest.json", Pack(PackA)), ("a.txt", payload))),
         ("b.mcpack", Archives.Zip(("manifest.json", Pack(PackB, "resources")), ("b.txt", "B")))));
     string world = WriteDirectory("w", F("level.dat", "level"), ("db/x", payload));
 
-    await engine.InstallAsync([addon, world], new OperationOptions(), Token);
+    await lip.InstallAsync(workspace, [addon, world], new OperationOptions(), Token);
 
     Assert.True(payload.AsSpan().SequenceEqual(
         File.ReadAllBytes(Path.Join(workspace, "behavior_packs", PackA, "a.txt"))));

@@ -1,16 +1,15 @@
 using System.IO.Abstractions;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Lip.Sdk.Entities;
-using Lip.Sdk.Git;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Compat;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Services;
+using Lip.Sdk.Internal.Entities;
+using Lip.Sdk.Internal.Git;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Json;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Compat;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Services;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 using Semver;
 
@@ -132,7 +131,7 @@ public class ToothCompatCorpusTests {
     PackageEntry entry = document.ReadFor(_environment).SelectEntry("", _environment)!;
     FileSystem fs = new();
     // Hook commands are not run: only the files the package places are checked.
-    McmodInstaller installer = new(fs, Mock.Of<Lip.Sdk.Host.ICommandRunner>(), _userInteraction);
+    McmodInstaller installer = new(fs, Mock.Of<Lip.Sdk.ICommandRunner>(), _userInteraction);
 
     string root = Directory.CreateTempSubdirectory("lip-compat-").FullName;
     try {

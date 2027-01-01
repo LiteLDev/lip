@@ -2,7 +2,7 @@ using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 

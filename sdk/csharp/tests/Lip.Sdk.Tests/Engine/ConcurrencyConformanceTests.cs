@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SdkEngine = Lip.Sdk.Engine.Engine;
 
 namespace Lip.Sdk.Tests.Engine;
 
@@ -16,7 +15,7 @@ public sealed class ConcurrencyConformanceTests {
   });
 
   private static readonly string[] s_caseKeys = [
-    "name", "requirements", "concurrent", "sharedEngine", "barrier", "delay", "available",
+    "name", "requirements", "concurrent", "sharedLip", "barrier", "delay", "available",
     "installed", "calls", "expect",
   ];
 
@@ -50,13 +49,13 @@ public sealed class ConcurrencyConformanceTests {
     ws.Delay(Strings(fixture, "delay"), calls.SelectMany(c => c.Requests)
         .SelectMany(r => available.Where(p => p.Name == r).Select(p => p.AssetName)));
 
-    SdkEngine shared = ws.Open(concurrent);
+    WorkspaceLip shared = ws.Open(concurrent);
     CancellationTokenSource[] sources = [
       .. calls.Select(_ => CancellationTokenSource.CreateLinkedTokenSource(Ct)),
     ];
     TaskCompletionSource start = ConcurrentWorkspace.Signal();
     Task<string>[] running = [.. calls.Select((call, i) => {
-      SdkEngine engine = Flag(fixture, "sharedEngine") ? shared : ws.Open(concurrent);
+      WorkspaceLip engine = Flag(fixture, "sharedLip") ? shared : ws.Open(concurrent);
       return Task.Run(async () => {
         await start.Task;
         return await ws.Outcome(engine, call, sources[i].Token);
@@ -175,10 +174,10 @@ public sealed class ConcurrencyConformanceTests {
             (ConcurrentPackage[] before, ConcurrentCall[] calls) = trials[trial];
             string observed;
             using (ConcurrentWorkspace ws = new(packages, before, cache)) {
-              SdkEngine shared = ws.Open();
+              WorkspaceLip shared = ws.Open();
               TaskCompletionSource start = ConcurrentWorkspace.Signal();
               Task<string>[] running = [.. calls.Select(call => {
-                SdkEngine engine = trial % 2 == 0 ? shared : ws.Open();
+                WorkspaceLip engine = trial % 2 == 0 ? shared : ws.Open();
                 return Task.Run(async () => {
                   await start.Task;
                   return await ws.Outcome(engine, call, Ct);
@@ -200,7 +199,7 @@ public sealed class ConcurrencyConformanceTests {
             List<string> seen = [];
             foreach (int[] order in Permutations(guess)) {
               using ConcurrentWorkspace ws = new(packages, before, cache);
-              SdkEngine engine = ws.Open(concurrent: false);
+              WorkspaceLip engine = ws.Open(concurrent: false);
               string[] outcomes = new string[calls.Length];
               foreach (int i in order) {
                 outcomes[i] = await ws.Outcome(engine, calls[i], Ct);

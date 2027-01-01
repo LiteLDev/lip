@@ -1,10 +1,6 @@
 using Lip.Cli.Host;
 using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk;
-using Lip.Sdk.Ids;
-using Lip.Sdk.Sources;
-using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
@@ -107,7 +103,7 @@ public sealed partial class ManifestEditor {
   }
 
   internal Task<PackageLookup> Lookup(string id) {
-    string key = Ids.PackageKey(id);
+    string key = LipClient.PackageKey(id);
     lock (_lookups) {
       if (_lookups.TryGetValue(key, out Task<PackageLookup>? known)
           && (!known.IsCompleted || known is { IsCompletedSuccessfully: true, Result.Error: null })) {
@@ -126,7 +122,7 @@ public sealed partial class ManifestEditor {
 
   private PackageLookup? Known(string id) {
     lock (_lookups) {
-      return _lookups.TryGetValue(Ids.PackageKey(id), out Task<PackageLookup>? known)
+      return _lookups.TryGetValue(LipClient.PackageKey(id), out Task<PackageLookup>? known)
           && known.IsCompletedSuccessfully
               ? known.Result
               : null;
@@ -162,8 +158,8 @@ public sealed partial class ManifestEditor {
       catch (LipException) {
       }
 
-      string idKey = Ids.PackageKey(id);
-      if (index?.Packages.FirstOrDefault(p => Ids.PackageKey(p.Identifier) == idKey) is { } mod) {
+      string idKey = LipClient.PackageKey(id);
+      if (index?.Packages.FirstOrDefault(p => LipClient.PackageKey(p.Identifier) == idKey) is { } mod) {
         try {
           return PackageLookup.Of(await catalog.DetailAsync(mod.Identifier, token));
         }
@@ -172,9 +168,9 @@ public sealed partial class ManifestEditor {
         }
       }
 
-      string proxy = await client.EffectiveGithubProxyAsync(token);
-      GitRemote remote = new(new Uri($"https://{id}.git"), client.Host, proxy);
-      IReadOnlyDictionary<string, string> refs = await remote.ListRefsAsync(["refs/tags/v"], token);
+      LipClient lip = await client.ConfiguredLipAsync(token);
+      IReadOnlyDictionary<string, string> refs = await lip.ListRefsAsync(
+          new Uri($"https://{id}.git"), ["refs/tags/v"], token);
       List<SemVersion> versions = [];
       foreach (string name in refs.Keys) {
         if (name.StartsWith("refs/tags/v", StringComparison.Ordinal)) {
@@ -261,7 +257,7 @@ public sealed partial class ManifestEditor {
 
   private void Apply(EntryDraft entry, string key, string range, DependencyDraft? dependency) {
     dependency ??= entry.Dependencies.FirstOrDefault(
-        d => Ids.PackageKey(d.Package) == Ids.PackageKey(key));
+        d => LipClient.PackageKey(d.Package) == LipClient.PackageKey(key));
     if (dependency is null) {
       dependency = new DependencyDraft();
       entry.Dependencies.Add(dependency);

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 )
 
 // Open opens a file of r, through OpenStream when r has it.

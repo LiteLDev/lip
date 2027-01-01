@@ -9,17 +9,16 @@ Android, licensed under the Apache License, version 2.0 (licenses/Apache-2.0.txt
 moved here and modified (packages renamed to org.levimc.lip, Android dependencies replaced by
 injected interfaces, behaviour aligned with protocol/ of the lip repository). It is in:
 
-- org.levimc.lip.engine      (from org.levimc.launcher.core.packages.engine)
-- org.levimc.lip.deeplink    (from org.levimc.launcher.core.packages.engine.DeepLink)
-- org.levimc.lip.catalog     (from org.levimc.launcher.core.packages: Catalog, CatalogModels,
-                              CatalogFacets, InstallPlanner, LegacyVariants, Popularity, LeviLamina)
-- org.levimc.lip.content     (from org.levimc.launcher.core.packages: ContentPackages,
-                              ContentAdoption, LocalSources; and core.mods.FileHandler.checkMcmod)
-- org.levimc.lip.modpack     (from org.levimc.launcher.core.packages.ModpackExport)
-- org.levimc.lip.modconfig   (from org.levimc.launcher.core.mods.config)
-- org.levimc.lip.config      (the region rule of org.levimc.launcher.core.packages.PackageService)
+- org.levimc.lip.internal.engine   (from org.levimc.launcher.core.packages.engine), with the data types
+                                    of org.levimc.lip that it gives to a host
+- org.levimc.lip.internal.content  (from org.levimc.launcher.core.packages: LocalSources)
+- org.levimc.lip.internal          (Ids, from org.levimc.launcher.core.packages.engine.DeepLink;
+                                    LegacyVariantsCore and LoaderIndexWire, from
+                                    org.levimc.launcher.core.packages: LegacyVariants, CatalogModels;
+                                    RegionCore, the region rule of
+                                    org.levimc.launcher.core.packages.PackageService)
 
-and in the tests of those packages, and their resources under src/test/resources/catalog.
+and in their tests, and the resources under src/test/resources/catalog.
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use those parts except
 in compliance with the License. You may obtain a copy of the License at

@@ -1,10 +1,9 @@
 // The declarations of the lip SDK for C#. What they do is defined by protocol/lip-sdk.3.scd.
 
-using Lip.Sdk.Versions;
 using System.Net.Http;
 using System.Text.Json;
 
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// <summary>A stage of a task of the SDK.</summary>
 public enum ProgressStage {
@@ -111,7 +110,7 @@ public sealed record AssetFinalizeRequest(
 /// <summary>One file write returned by IAssetHandler.FinalizeAssetsAsync.</summary>
 public sealed record FileWrite(string Path, byte[] Content);
 
-/// <summary>Request passed to IAssetHandler.ScanUnownedAsync during Engine.AdoptAsync.</summary>
+/// <summary>Request passed to IAssetHandler.ScanUnownedAsync during LipClient.AdoptAsync.</summary>
 public sealed record UnownedScanRequest(
     string Workspace,
     string Side,
@@ -133,7 +132,7 @@ public sealed record AdoptedContent(
 
 /// <summary>
 /// Handles non-built-in asset types (any asset type other than "self" and "zip") and discovers
-/// unowned content during Engine.AdoptAsync.
+/// unowned content during LipClient.AdoptAsync.
 /// </summary>
 public interface IAssetHandler {
   bool Handles(string assetType);
@@ -276,65 +275,41 @@ public sealed class Unattended : IConfirmer {
 }
 
 /// <summary>
-/// Stores the configuration for the SDK: of the user when workspace is null, otherwise of
-/// the workspace at that absolute path. Must be safe to call from several threads.
+/// What the SDK knows of the system through its host. Transport sends every HTTP request of the
+/// SDK and chooses its proxy; the SDK does not dispose it.
 /// </summary>
-public interface IConfigProvider {
-  /// <summary>
-  /// The stored value of key, or null when it has none.
-  /// </summary>
-  Task<string?> GetAsync(string? workspace, string key, CancellationToken cancellationToken);
-
-  /// <summary>
-  /// The stored values by key.
-  /// </summary>
-  Task<IReadOnlyDictionary<string, string>> ListAsync(
-      string? workspace,
-      CancellationToken cancellationToken);
-
-  Task SetAsync(string? workspace, string key, string value, CancellationToken cancellationToken);
-
-  /// <summary>
-  /// Removes the value of key, and succeeds when it has none.
-  /// </summary>
-  Task DeleteAsync(string? workspace, string key, CancellationToken cancellationToken);
-}
+public sealed record HostEnvironment(
+    string AppName,
+    string UserAgent,
+    string CacheDir,
+    HttpMessageHandler Transport);
 
 /// <summary>
-/// What the SDK knows of the system through its host. The SDK reads no system directory,
-/// environment variable, registry or setting on its own.
+/// The settings of the user that the SDK follows. GithubProxy is a github_proxy value, "" being
+/// direct; with IgnoreScripts no hook command runs.
 /// </summary>
-public interface IEnvironment {
-  string AppName { get; }
+public sealed record HostConfig(string GithubProxy = "", bool IgnoreScripts = false);
 
-  string UserAgent { get; }
+/// <summary>
+/// The environment of the workspaces of the host: Side is "server" or "client", ProtectedDirs names
+/// workspace-relative root directories that are never deleted, and Concurrent lets operations on
+/// one workspace overlap.
+/// </summary>
+public sealed record HostProfile(
+    string Side,
+    string Platform,
+    bool LegacyRoleVariants = false,
+    IReadOnlyList<string>? ProtectedDirs = null,
+    bool Concurrent = false);
 
-  string Platform { get; }
-
-  string CacheDir { get; }
-
-  string DataDir { get; }
-
-  string StateDir { get; }
-
-  string TimeZone { get; }
-
-  IReadOnlyList<string> Locales { get; }
-
-  Uri? ProxyFor(Uri url);
-
-  string? GetEnv(string name);
-
-  HttpMessageHandler Transport { get; }
-}
-
-/// <summary>The bundle of host interfaces passed to SDK operations.</summary>
-public sealed record HostServices(
-    IEnvironment Environment,
+/// <summary>What a host gives to a LipClient; every interface may be null.</summary>
+public sealed record Host(
+    HostEnvironment Environment,
+    HostProfile Profile,
+    HostConfig? Config = null,
     IGameProvider? GameProvider = null,
     ICommandRunner? CommandRunner = null,
     IReporter? Reporter = null,
     IConfirmer? Confirmer = null,
     IAssetHandler? AssetHandler = null,
-    ISourceProvider? SourceProvider = null,
-    IConfigProvider? ConfigProvider = null);
+    ISourceProvider? SourceProvider = null);

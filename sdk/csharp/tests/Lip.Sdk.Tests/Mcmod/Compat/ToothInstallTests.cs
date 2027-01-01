@@ -1,13 +1,12 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Mcmod.Install;
+using Lip.Sdk.Internal.Sources;
+using Lip.Sdk.Internal.Storage;
 using Moq;
-using PackageFileDocument = Lip.Sdk.Mcmod.PackageFileDocument;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;
 

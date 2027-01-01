@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 
 namespace Lip.Sdk.Tests.Mcmod;
 

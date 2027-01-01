@@ -6,8 +6,8 @@ using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Storage;
 using Moq;
 
 namespace Lip.Cli.Tests.Tui;
@@ -678,7 +678,7 @@ public sealed class ModsPageTests {
 
             """));
     ArchiveHandle Handle() => new(
-        $"{Delta}@v3.0.0", new Lip.Sdk.Sources.DirectorySource(tui.Fs, folder), Commit);
+        $"{Delta}@v3.0.0", new Lip.Sdk.Internal.Sources.DirectorySource(tui.Fs, folder), Commit);
     _archives.Setup(a => a.ListVersions(Delta)).ReturnsAsync([
       new SpecVersion(Semver.SemVersion.Parse("3.0.0"), "v3.0.0"),
     ]);
@@ -1553,7 +1553,7 @@ public sealed class ModsPageTests {
     MockFileSystem fs = new(new Dictionary<string, MockFileData>(), root);
     fs.AddFile(StatePath(root), new MockFileData(Server));
     RecordingFileSystem recording = new(fs);
-    Lip.Sdk.Infrastructure.SdkTestHooks.BindPath(root, recording);
+    Lip.Sdk.Internal.Infrastructure.SdkTestHooks.BindPath(root, recording);
     try {
       using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
         FileSystem = fs,
@@ -1566,7 +1566,7 @@ public sealed class ModsPageTests {
                 gameProvider: new BdsGameProvider(
                     recording, interaction, Mock.Of<Lip.Cli.Infrastructure.IFileDownloader>(),
                     listBuilds: (_, _) =>
-                        Task.FromResult<IReadOnlyList<Lip.Sdk.Versions.GameVersion>>([]))),
+                        Task.FromResult<IReadOnlyList<GameVersion>>([]))),
       });
       await tui.GoTo(PageId.Mods);
       await tui.WaitFor(Alpha);
@@ -1583,7 +1583,7 @@ public sealed class ModsPageTests {
       Assert.DoesNotContain(CommonText.SetUpServer, tui.Screen);
     }
     finally {
-      Lip.Sdk.Infrastructure.SdkTestHooks.UnbindPath(root);
+      Lip.Sdk.Internal.Infrastructure.SdkTestHooks.UnbindPath(root);
     }
   }
 

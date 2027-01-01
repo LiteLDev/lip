@@ -1,7 +1,6 @@
 using Lip.Cli.Host;
-using Lip.Sdk;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Internal.Infrastructure;
+using Lip.Sdk.Internal.Storage;
 
 namespace Lip.Cli.Tests;
 

@@ -3,14 +3,11 @@ using System.IO.Compression;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Internal;
 using Lip.Cli.Modules.Catalog;
-using Lip.Sdk.Host;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Host;
 
 /// The game of lip, the server of Minecraft (IGameProvider; protocol/lip-package.7.scd, "The server"):
-/// its builds come from Lip.Sdk.Catalog.CatalogClient.GameVersionsAsync, and each build from its
+/// its builds come from CatalogClient.GameVersionsAsync, and each build from its
 /// zip on www.minecraft.net. Installing it prepares the system for the Windows server
 /// (protocol/lip-workspace.7.scd, "System dependencies").
 public sealed class BdsGameProvider(
@@ -47,7 +44,7 @@ public sealed class BdsGameProvider(
       listBuilds ?? ((platform, token) =>
           (catalog ?? Catalog.Open(
               new CatalogOptions("server", GameSetup.ServerPlatform),
-              new HostServices(Invocation.Current.Environment)))
+              Invocation.Current.Environment.ForSdk))
               .GameVersionsAsync("server", platform, token));
 
   /// The user accepts the license of Rosetta 2 (--accept-rosetta-license).
@@ -56,11 +53,11 @@ public sealed class BdsGameProvider(
   /// The game that the state file of the workspace records.
   public Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken) {
     cancellationToken.ThrowIfCancellationRequested();
-    if (!_fs.File.Exists(_fs.Path.Join(workspace, PackageFile.StateFileName))) {
+    if (!_fs.File.Exists(_fs.Path.Join(workspace, LipClient.StateFileName))) {
       return Task.FromResult<GameVersion?>(null);
     }
 
-    return Task.FromResult(GameOf(PackageFile.ReadState(workspace)));
+    return Task.FromResult(GameOf(LipClient.ReadState(workspace)));
   }
 
   /// The game that a state file records.
@@ -69,7 +66,7 @@ public sealed class BdsGameProvider(
       return null;
     }
 
-    GameVersion? parsed = Versions.ParseGame(record.Build);
+    GameVersion? parsed = LipClient.ParseGameVersion(record.Build);
     return parsed is null ? null : parsed with { BuildHint = record.BuildHint };
   }
 
@@ -83,7 +80,7 @@ public sealed class BdsGameProvider(
     string platform = gameBuild == GameBuild.Linux ? "linux-x64" : "win-x64";
     IReadOnlyList<GameVersion> builds = await _listBuilds(platform, cancellationToken);
     GameVersion? matched = builds.FirstOrDefault(b =>
-        Versions.GamesEqual(b.Build, version.Build)
+        LipClient.GamesEqual(b.Build, version.Build)
         || (version.Patch is not null && string.Equals(b.Patch, version.Patch, StringComparison.Ordinal))
         || (version.Patch is null && string.Equals(b.Release, version.Release, StringComparison.Ordinal)));
     if (matched is null) {

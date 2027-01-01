@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Internal.Mcmod;
 
 namespace Lip.Sdk.Tests.Acceptance;
 

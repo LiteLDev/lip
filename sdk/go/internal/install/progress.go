@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/report"
 )
 

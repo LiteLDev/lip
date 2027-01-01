@@ -1,8 +1,6 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Versions;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -68,7 +66,7 @@ public class SetupCommand(LipWorkspace workspace, IUserInteraction userInteracti
     }
 
     public SetupRequest Request() {
-      if (Game is not null && Versions.Parse(Game) is null) {
+      if (Game is not null && LipClient.ParseVersion(Game) is null) {
         throw new FormatException(
             $"--game '{Game}' is not a version: write it like 1.21.0, without a leading 'v'.");
       }
@@ -91,7 +89,7 @@ public class SetupCommand(LipWorkspace workspace, IUserInteraction userInteracti
       string[] parts = Loader.Split('@', 2);
       string? loaderVersion = null;
       if (!parts[0].Equals(LoaderName, StringComparison.OrdinalIgnoreCase)
-          || (parts.Length == 2 && Versions.Parse(parts[1]) is null)) {
+          || (parts.Length == 2 && LipClient.ParseVersion(parts[1]) is null)) {
         throw new FormatException(
             $"--loader '{Loader}' is not a loader: it is levilamina, or levilamina@<version>"
             + " such as levilamina@1.0.0.");
@@ -111,13 +109,14 @@ public class SetupCommand(LipWorkspace workspace, IUserInteraction userInteracti
     LipClients.UseOptions(
         _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula, settings.DryRun);
-    Engine engine = _workspace.OpenEngine();
+    LipClient lip = await _workspace.ConfiguredLipAsync(cancellationToken);
     if (!settings.DryRun) {
-      await LipClients.ConfirmLeftOutAsync(_workspace, engine, request, cancellationToken);
+      await LipClients.ConfirmLeftOutAsync(_workspace, lip, request, cancellationToken);
     }
 
     using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
-    await engine.SetupAsync(
+    await lip.SetupAsync(
+        _workspace.WorkspaceRoot,
         request,
         new OperationOptions(settings.DryRun, settings.NoHooks),
         cancellationToken);

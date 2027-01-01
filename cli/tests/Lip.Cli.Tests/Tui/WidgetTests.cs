@@ -311,8 +311,7 @@ public sealed class WidgetTests {
 
   [Fact]
   public void Languages_Codes_AreTheValuesOfTheConfigurationKey() {
-    Assert.Equal(
-        Lip.Sdk.Config.ConfigStore.Languages, Languages.All.Select(Languages.Code));
+    Assert.Equal(["en", "zh-Hans", "zh-Hant"], Languages.All.Select(Languages.Code));
     Assert.All(Languages.All, l => Assert.Equal(l, Languages.Parse(Languages.Code(l))));
     Assert.Null(Languages.Parse("zh"));
     Assert.Null(Languages.Parse(""));

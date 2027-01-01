@@ -1,6 +1,5 @@
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using Lip.Sdk.Versions;
+using Lip.Sdk.Internal.Engine;
+using Lip.Sdk.Internal.Versions;
 
 namespace Lip.Sdk.RegressionTests.PublicApi;
 
@@ -46,12 +45,11 @@ public class LipClientTests {
   [MemberData(nameof(Install_OnWinX64_DoesNotThrowData))]
   public async Task Install_OnWinX64_DoesNotThrow(List<string> packages) {
     using TempWorkdir workdir = new();
-    Lip.Sdk.Engine.Engine engine = CreateEngine(workdir.Path);
+    LipClient lip = CreateLip();
 
-    await SetUp(engine, packages);
+    await SetUp(lip, workdir.Path, packages);
     if (WithoutLoader(packages) is { Count: > 0 } mods) {
-      await engine.InstallAsync(
-          mods,
+      await lip.InstallAsync(workdir.Path, mods,
           new OperationOptions(DryRun: false, IgnoreScripts: true),
           TestContext.Current.CancellationToken);
     }
@@ -103,27 +101,25 @@ public class LipClientTests {
   public async Task ComplexWorkflow_OnWinX64_DoesNotThrow(
       (List<WorkflowBaseStep> Steps, List<string> FinalExplicitPackages) testCase) {
     using TempWorkdir workdir = new();
-    Lip.Sdk.Engine.Engine engine = CreateEngine(workdir.Path);
-    await SetUp(engine, testCase.FinalExplicitPackages);
+    LipClient lip = CreateLip();
+    await SetUp(lip, workdir.Path, testCase.FinalExplicitPackages);
 
     OperationOptions opts = new(DryRun: false, IgnoreScripts: true);
     foreach (WorkflowBaseStep step in testCase.Steps) {
       switch (step) {
         case WorkflowInstallStep installStep:
           if (WithoutLoader(installStep.Packages) is { Count: > 0 } mods) {
-            await engine.InstallAsync(mods, opts, TestContext.Current.CancellationToken);
+            await lip.InstallAsync(workdir.Path, mods, opts, TestContext.Current.CancellationToken);
           }
 
           break;
 
         case WorkflowUninstallStep uninstallStep:
-          await engine.UninstallAsync(
-              uninstallStep.Packages, opts, TestContext.Current.CancellationToken);
+          await lip.UninstallAsync(workdir.Path, uninstallStep.Packages, opts, TestContext.Current.CancellationToken);
           break;
 
         case WorkflowUpdateStep updateStep:
-          await engine.UpdateAsync(
-              updateStep.Packages, opts, TestContext.Current.CancellationToken);
+          await lip.UpdateAsync(workdir.Path, updateStep.Packages, opts, TestContext.Current.CancellationToken);
           break;
 
         default:
@@ -131,7 +127,7 @@ public class LipClientTests {
       }
     }
 
-    InstalledList list = await engine.ListAsync(TestContext.Current.CancellationToken);
+    InstalledList list = await lip.ListAsync(workdir.Path, TestContext.Current.CancellationToken);
     Assert.Equal(
         testCase.FinalExplicitPackages.Order(),
         list.Explicit
@@ -140,24 +136,24 @@ public class LipClientTests {
             .Order());
   }
 
-  private static Lip.Sdk.Engine.Engine CreateEngine(string workspace) =>
-      EngineFactory.Open(
-          workspace,
-          new EngineOptions("server", "win-x64"),
-          new HostServices(
-              Lip.Sdk.Tests.TestEnvironment.Instance,
-              GameProvider: new RecordingGameProvider(),
-              CommandRunner: new Lip.Sdk.Tests.ShellCommandRunner(),
-              Confirmer: new AgreeingConfirmer()));
+  private static LipClient CreateLip() =>
+      new(new Host(
+          Lip.Sdk.Tests.TestEnvironment.Instance,
+          new HostProfile("server", "win-x64"),
+          GameProvider: new RecordingGameProvider(),
+          CommandRunner: new Lip.Sdk.Tests.ShellCommandRunner(),
+          Confirmer: new AgreeingConfirmer()));
 
   private static List<string> WithoutLoader(IEnumerable<string> packages) =>
       [.. packages.Where(p => !p.StartsWith("github.com/LiteLDev/LeviLamina@", StringComparison.Ordinal))];
 
-  private static Task SetUp(Lip.Sdk.Engine.Engine engine, IEnumerable<string> packages) {
+  private static Task SetUp(
+      LipClient lip, string workspace, IEnumerable<string> packages) {
     string loader = packages
         .Select(p => p.Split('@'))
         .FirstOrDefault(p => p[0] == "github.com/LiteLDev/LeviLamina")?[1] ?? "1.9.7";
-    return engine.SetupAsync(
+    return lip.SetupAsync(
+        workspace,
         new SetupRequest(null, "windows", Loader: true, loader, []),
         new OperationOptions(DryRun: false, IgnoreScripts: true),
         TestContext.Current.CancellationToken);

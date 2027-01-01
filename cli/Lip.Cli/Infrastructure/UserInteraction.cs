@@ -1,6 +1,4 @@
 using System.Runtime.CompilerServices;
-using Lip.Sdk;
-using Lip.Sdk.Host;
 
 namespace Lip.Cli.Infrastructure;
 

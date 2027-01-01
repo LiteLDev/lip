@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// The phase of an operation that a progress bar measures (lip-sdk(3), "Progress"). Its JSON form
 /// is the name in snake case: "task", "resolve", "git_fetch", "download", "extract", "place",

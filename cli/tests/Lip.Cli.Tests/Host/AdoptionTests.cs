@@ -6,11 +6,8 @@ using System.Text.Json;
 using Lip.Cli.Host;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tests.Tui;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Moq;
-using GameVersion = Lip.Sdk.Versions.GameVersion;
 using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
 
 namespace Lip.Cli.Tests.Host;
@@ -99,7 +96,7 @@ public sealed class AdoptionTests {
     byte[] zip = Zip(files);
     // Each install has a cache of its own, so that it gets the archive given.
     string cache = _fs.Path.GetFullPath($"downloads{++_installs}");
-    GameVersion game = Versions.ParseGame(Build)!;
+    GameVersion game = LipClient.ParseGameVersion(Build)!;
     BdsGameProvider provider = new(
         _fs, Mock.Of<IUserInteraction>(), BodyServer.Downloader(cache, () => zip),
         listBuilds: (_, _) => Task.FromResult<IReadOnlyList<GameVersion>>([game]));
@@ -272,14 +269,13 @@ public sealed class AdoptionTests {
     AddPack("behavior_packs/shipped", Shipped);
     LipWorkspace client = TuiHarness.CreateWorkspace(
         _fs, Mock.Of<IUserInteraction>(), null, _root);
-    Engine engine = client.OpenEngine();
-    Assert.Equal([PackId(Shipped)], await engine.AdoptAsync(Token));
+    Assert.Equal([PackId(Shipped)], await client.Lip.AdoptAsync(client.WorkspaceRoot, Token));
     string before = _fs.File.ReadAllText(Full(".lip/state.json"));
 
     AddRecord("behavior_packs/shipped/manifest.json", "behavior_packs/later/manifest.json");
     AddPack("behavior_packs/later", Other);
 
-    Assert.Empty(await engine.AdoptAsync(Token));
+    Assert.Empty(await client.Lip.AdoptAsync(client.WorkspaceRoot, Token));
     Assert.Equal(before, _fs.File.ReadAllText(Full(".lip/state.json")));
   }
 

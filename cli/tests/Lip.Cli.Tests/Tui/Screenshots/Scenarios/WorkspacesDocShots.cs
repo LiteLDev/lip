@@ -5,7 +5,6 @@ using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Engine;
 using Semver;
 using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
 

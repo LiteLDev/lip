@@ -1,4 +1,4 @@
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// Receives user-facing messages and progress records from the SDK (protocol/lip-sdk.3.scd, "Host
 /// interfaces"). Must be safe to call from several threads.

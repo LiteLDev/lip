@@ -2,7 +2,7 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using Flurl;
 using Flurl.Http.Testing;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Internal.Infrastructure;
 using Moq;
 
 namespace Lip.Sdk.Tests.Infrastructure;

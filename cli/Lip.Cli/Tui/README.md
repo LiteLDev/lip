@@ -219,17 +219,17 @@ Rules that keep the pages working together:
 - A page lives as long as the interface, and the language may change while it runs: never
   store the result of `L.T` (or of an `XxxText` member) in a field. Persistent widgets take
   `Func<string>` for that reason.
-- Business logic lives in `Lip.Sdk`. Call `Context.Client` (`LipClient`) and the other
+- Business logic lives in `Lip.Sdk`. Call `Context.Client` (`LipWorkspace`) and the other
   services; do not reimplement.
 - An exception that escapes `OnKey`, a callback or `Draw` does not end the interface: the shell
   shows it as a failure (a page whose `OnTick` throws gets no more ticks, and a dialog whose
   `Draw` throws is closed). Do not rely on that; catch what you expect.
-- Change the user configuration through `Context.Client.ConfigSet` / `ConfigDelete`; they are
+- Change the user configuration through `Context.Client.ConfigStore` (`SetAsync`, `DeleteAsync`); they are
   serialized within the process, so the keys do not overwrite each other.
 - No reflection: lip is published trimmed, and a trim warning fails the publish.
 - Within `Lip.Cli.Tui.Pages` (the Config page and its editors), `ModConfig` is the namespace
-  `Lip.Cli.Tui.Pages.ModConfig`, not the type of `Lip.Sdk.Config`: write
-  `Lip.Sdk.Config.ModConfig`. In tests, `AppContext` is ambiguous
+  `Lip.Cli.Tui.Pages.ModConfig`, not the class: write
+  `Lip.Cli.Modules.ModConfig.ModConfig`. In tests, `AppContext` is ambiguous
   with `System.AppContext`: write `System.AppContext.BaseDirectory`, or alias
   `using TuiContext = Lip.Cli.Tui.AppContext;`.
 
@@ -257,7 +257,7 @@ The Workspace page offers "a proxy" of its GitHub question by navigating to Sett
 
 | Member | |
 |---|---|
-| `Client` | The `LipClient` of the selected workspace. A new object after a switch: capture it in a local before a background task. |
+| `Client` | The `LipWorkspace` of the selected workspace. A new object after a switch: capture it in a local before a background task. |
 | `Workspace` | The selected workspace, an absolute path. |
 | `Workspaces` | The `WorkspaceList` (`Read`, `Add`, `Remove`, `Same`, `Normalize`). |
 | `FileSystem` | The `IFileSystem` of the workspaces. Use it, not `System.IO.File`: tests run on a `MockFileSystem`. |
@@ -276,7 +276,7 @@ The Workspace page offers "a proxy" of its GitHub question by navigating to Sett
 | `Catalog` | `ModCatalogClient` for levimc.org. It keeps what it read in memory, for every page: `GetIndex()` gives the same `CatalogIndex` for ten minutes, `GetDetail(id)` the file of a mod as long. So ask it each time you need the catalogue, and keep no copy with a staleness rule of your own. Pass a `CancellationToken` where the user can stop waiting: the request is abandoned once nothing waits for it. |
 | `CurseForge` | `CurseForgeCatalogClient` for the projects of CurseForge, which Resources lists apart from the catalogue when CurseForge is the chosen source, never mixed with it. `Feed(search, sort)` gives the same `CurseForgeFeed` for ten minutes; `ReadNext()` reads one more page of 50, and `Listing` is what was read. `GetDetail(id)` gives the files of a project as versions. `Available` is false for a build without an API key: show the catalogue alone then. |
 | `GithubProbe` | The reachability check, or null when the interface makes none. |
-| `ServerSetup` | `IServerSetup`: `GameVersions(client, session?)`, `LoaderVersions(client, game, token, session?)`, `Setup(client, request, run)`. Use it instead of `LipClient.Setup` so that tests can fake it. |
+| `ServerSetup` | `IServerSetup`: `GameVersions(workspace, token)`, `LoaderVersions(workspace, game, token)`, `Setup(workspace, request, run)`. Use it instead of `LipClient.SetupAsync` so that tests can fake it. |
 | `SelfUpdate(client, checkOnly)` | `lip self-update [--check]` with a client that you read from `Client` before the operation started. For any thread. |
 | `DaemonStatus()` | `lip daemon status`: a `DaemonState`, or null when no daemon listens. For any thread. |
 | `OpenUrl(url)` | Opens an `http`/`https` URL in the browser; anything else is refused with a toast. |
@@ -359,7 +359,7 @@ Context.ShowMenu(
 | `Background(…, anyWorkspace: true)` | The same for work that is of no workspace (the workspace list, the catalogue, the user configuration, the daemon, the GitHub check): its callbacks are called whatever is selected by then. |
 | `RunOperation(title, action, succeeded?, cancellable?)` | Runs a command with a progress dialog; then `succeeded(operation)`, or the failure dialog. Returns false when another operation runs. `operation.Log` holds what the command said. |
 | `RunOperation<T>(title, action, succeeded, cancellable?)` | The same for a command with a result. |
-| `PlanAndRun(title, run => …, done?, session?, notApplied?)` | The standard flow of a workspace operation. `run` is an `OperationRun`: `DryRun`, `AcceptEula`, `Token`, `Session`; return what the command returns, an `OperationResult`. Pass `run.Session` on, and `confirmed: true` where `LipClient` has it. `notApplied` is called when the operation is not carried out: the plan cancelled, the license declined, or the dry run or the operation failed or cancelled, once the user closed the dialog that says so. Say then what a flow did before the operation. |
+| `PlanAndRun(title, run => …, done?, targetWorkspace?, notApplied?)` | The standard flow of a workspace operation. `run` is an `OperationRun`: `Lip`, `Workspace`, `DryRun`, `AcceptEula`, `Token`; return a `PlanOutcome`. `notApplied` is called when the operation is not carried out: the plan cancelled, the license declined, or the dry run or the operation failed or cancelled, once the user closed the dialog that says so. Say then what a flow did before the operation. |
 | `ShowResult(title, operation, done?)` | The messages of a finished operation, ending with `✓ done`. |
 | `ShowFailure(title, exception, cancelled?, log?)` | The failure dialog; the report goes to `.lip/logs` of the selected workspace. |
 
@@ -374,68 +374,36 @@ Context.Background(
     anyWorkspace: true);
 
 // lip self-update: the client is read here, not in the operation.
-LipClient client = Context.Client;
+LipWorkspace client = Context.Client;
 Context.RunOperation(
     SettingsText.CheckUpdates, _ => Context.SelfUpdate(client, checkOnly: true), Checked);
 ```
 
 ```csharp
 // lip install, as every workspace operation goes.
-LipClient client = Context.Client;
-Context.PlanAndRun(
-    ModsText.InstallTitle(package),
-    run => client.Install(
-        [package], run.DryRun, run.Token, run.AcceptEula, confirmed: true, run.Session));
+LipWorkspace client = Context.Client;
+Context.PlanAndRun(ModsText.InstallTitle(package), async run => {
+  if (run.DryRun) {
+    return PlanOutcome.Of(await run.Lip.PlanAsync(
+        run.Workspace, [package], update: false, run.Token));
+  }
 
-// lip uninstall, which is never a setup.
-Context.PlanAndRun(
-    title, run => client.Uninstall(identities, run.DryRun, run.Token, run.Session, confirmed: true));
+  LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
+  await run.Lip.InstallAsync(run.Workspace, [package], new OperationOptions(), run.Token);
+  return PlanOutcome.Empty;
+});
 ```
-
-### Sessions
 
 `PlanAndRun` calls the operation twice: for the dry run, and, once the user applied the plan,
-for real. Both get the same `OperationSession` (`Lip.Sdk.PublicApi`) in `run.Session`. A
-command that is given a session reads of the network only what no command of the session
-read before it: the operation does not list the tags, resolve the refs, fetch the package
-files or download the archives that its dry run already did. It still takes the workspace
-lock, reads the state file and solves again, so what it does is right for the workspace as it
-is then. **Always pass `run.Session` on**; without it the operation repeats the whole dry run.
+for real. Both get the same `LipClient` in `run.Lip`, which follows the user configuration as it
+was when the dry run started. **Always use `run.Lip`**: what the plan read of the network, such as
+the tags, then serves the operation that follows it. The operation still takes the workspace lock,
+reads the state file and solves again, so what it does is right for the workspace as it is then.
 
-The command returns an `OperationResult` (`Lip.Sdk.Mcmod`): `Changes` (whether anything
-changes, or would), `OnlyStateFile` (nothing but what lip records of the packages) and
-`OnlySources` (of that, nothing but the sources recorded for packages that stay as they are).
-Return it from the operation: when the dry run says that nothing would change, the plan has
-only `[Close]`. Do not look at the lines of the log for that. Where a page asks for an
-operation that the user did not word, it decides what counts as a change: Update on the Mods
-page means the newest version that fits, so a result that is `OnlySources` is nothing to
-carry out there (`ModsPage.Newest`).
-The result of the operation does not show again the lines that its plan showed, such as what
-was resolved.
-
-A flow that reads something before its operation holds one session from its first read to
-the end, so that the operation reads nothing twice. The setup of the Server page does:
-
-```csharp
-private OperationSession _session = new();          // a new one each time the wizard starts
-
-// The versions, read in the session.
-LipClient client = Context.ClientFor(directory);
-IServerSetup setup = Context.ServerSetup;
-OperationSession session = _session;
-Context.Background(() => setup.GameVersions(client, session), versions => …);
-Context.RunOperation(title, token => setup.LoaderVersions(client, game, token, session), …);
-
-// The setup, in the same session: it reads the builds list and LeviLamina no more.
-Context.PlanAndRun(
-    SetupText.SetUpTitle, run => setup.Setup(client, request, run), done, session);
-```
-
-`LipClient.GameVersions(session)`, `LoaderVersions(game, token, session)`, `Install`,
-`Update`, `Uninstall` and `Setup` take the session as their last argument. A session works
-with any client, of any workspace. It keeps what a dry run downloaded in memory until the
-operation stores it in the cache: make a new one for each flow, and let go of it with the
-flow.
+The `PlanOutcome` of the dry run says what would change (`HasChanges`, `OnlyStateFile`,
+`NeedsGameInstall`, `LeftOut`). When nothing would, the plan has only `[Close]`. Do not look at the
+lines of the log for that. The result of the operation does not show again the lines that its plan
+showed, such as what was resolved.
 
 **Language**
 
@@ -690,11 +658,11 @@ What `TuiHarnessOptions` replaces:
 |---|---|
 | `Language`, `Width`, `Height` | The client language (null: none) and the terminal size. |
 | `FileSystem` | The `MockFileSystem` of the workspaces and the configuration; fill it before `Start` (for example a `.lip/state.json`: `TuiHarness.StateWithGame`). |
-| `CreateClient` | The `LipClient` of a workspace. Wrap `LipClient.Create(fs, interaction, hookOutput, workspace)` or build a client with mocked services to fake or record commands; `InteractionOf(client)` is how a fake command talks to the user. |
+| `CreateClient` | The `LipWorkspace` of a workspace. Wrap `LipClients.Create(fs, interaction, hookOutput, workspace)` or build a client with mocked services to fake or record commands; `InteractionOf(client)` is how a fake command talks to the user. |
 | `Catalog` | The JSON text of a catalogue URL (`ModCatalogClient.BaseUrl + "index.json"`, `ModCatalogClient.DetailUrl(id)`). The interface asks for each URL once: its catalogue client keeps what it read. |
 | `CatalogRequest` | The same as a task, with the token that is cancelled when the request is abandoned. |
 | `GithubProbe` | `new GithubProbe((url, token) => Task.FromResult(200))`. |
-| `ServerSetup` | `harness => new FakeServerSetup(harness)`: two games, two loaders, a setup that records its calls (`Calls`) and their sessions (`Sessions`), asks for the license, and returns `Result` (`OperationResult.Changed` unless you set it). |
+| `ServerSetup` | `harness => new FakeServerSetup(harness)`: two games, two loaders, a setup that records its calls (`Calls`), asks for the license, and returns `Result` (`TestOutcomes.GameInstall` unless you set it). |
 | `SelfUpdate`, `DaemonStatus` | `lip self-update` and `lip daemon status`. |
 | `ManagedServers`, `Servers` | Whether servers outlive the interface, and the `ServerSessions`. |
 | `Pages` | Other pages than those of lip (the shell tests use their own). |
@@ -712,8 +680,8 @@ tui.Press(ConsoleKey.DownArrow);                 // to the disabled action
 await tui.WaitFor(CommonText.StopServerFirst);   // its reason
 ```
 
-A fake operation returns its result itself: `OperationResult.Changed`,
-`OperationResult.Unchanged`, or `new OperationResult(Changes: true, OnlyStateFile: true)`.
+A fake operation returns its result itself: `TestOutcomes.Changed`, `TestOutcomes.StateOnly`,
+`TestOutcomes.GameInstall` or `PlanOutcome.Empty`.
 
 Each page has `cli/tests/Lip.Cli.Tests/Tui/<Name>PageTests.cs`; extend that file. What leads from
 one page to another is tested with the pages of lip in `FlowTests.cs`. Run at least one flow

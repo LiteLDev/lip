@@ -1,11 +1,6 @@
 using System.IO.Abstractions;
 using System.Text;
 using Lip.Cli.Internal;
-using Lip.Sdk;
-using Lip.Sdk.Host;
-using Lip.Sdk.Ids;
-using Lip.Sdk.PackageFile;
-using GameVersion = Lip.Sdk.Versions.GameVersion;
 
 namespace Lip.Cli.Modules.Modpack;
 
@@ -76,7 +71,7 @@ public static class Modpack {
       items.Add(new ModpackItem(
           "dependency:" + dep.Identity,
           Kind.Dependency,
-          Ids.DisplayId(dep.Identity),
+          LipClient.DisplayId(dep.Identity),
           dep.Version,
           0,
           [],
@@ -204,7 +199,7 @@ public sealed class ModpackPlan {
     ArgumentNullException.ThrowIfNull(output);
     try {
       IFileSystem fs = CliFileSystem.ForPath(workspace);
-      if (fs.File.Exists(fs.Path.Join(workspace, PackageFile.JournalFileName))) {
+      if (fs.File.Exists(fs.Path.Join(workspace, LipClient.JournalFileName))) {
         throw new LipException(
             ErrorCodes.PkgOperationFailed,
             "An operation on this workspace was interrupted, so its files may be half changed.");

@@ -1,6 +1,6 @@
-using Lip.Sdk.Versions;
+using Lip.Sdk.Internal.Versions;
 
-namespace Lip.Sdk.Host;
+namespace Lip.Sdk;
 
 /// The game of a workspace (protocol/lip-sdk.3.scd, "Host interfaces"; protocol/lip-package.7.scd, "The
 /// game"). The SDK never uninstalls the game.

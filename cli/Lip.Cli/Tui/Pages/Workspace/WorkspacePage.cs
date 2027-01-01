@@ -10,10 +10,6 @@ using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Config;
-using Lip.Sdk.Engine;
-using Lip.Sdk.Versions;
-using SdkConfig = Lip.Sdk.Config.Config;
 
 namespace Lip.Cli.Tui.Pages.Workspace;
 
@@ -246,7 +242,7 @@ public sealed class WorkspacePage : Page {
         await client.ReadInstalledAsync();
     bool? restart = null;
     try {
-      restart = await client.ConfigStore.GetAsync(Scope.Workspace, SdkConfig.Restart) == "on-failure";
+      restart = await client.ConfigStore.GetAsync(Scope.Workspace, ConfigKeys.Restart) == "on-failure";
     }
     catch (Exception) {
     }
@@ -434,7 +430,7 @@ public sealed class WorkspacePage : Page {
         LipWorkspace client = Context.Client;
         bool started = Context.RunOperation(
             CommonText.ConnectDirectly,
-            ct => client.ConfigStore.SetAsync(Scope.User, SdkConfig.GithubProxy, "", ct),
+            ct => client.ConfigStore.SetAsync(Scope.User, ConfigKeys.GithubProxy, "", ct),
             _ => Context.Toast(WorkspaceText.GithubDirectSaved, ToastKind.Good));
         if (!started) {
           // Another operation runs: the answer was not carried out, so ask again after it.

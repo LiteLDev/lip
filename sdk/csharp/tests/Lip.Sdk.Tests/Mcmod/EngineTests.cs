@@ -1,23 +1,20 @@
 using System.Text.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.Sources;
+using Lip.Sdk.Internal.Mcmod;
+using Lip.Sdk.Internal.Sources;
+using Lip.Sdk.Internal.Storage;
 using Semver;
-
-using GameVersion = Lip.Sdk.Versions.GameVersion;
-using PlannedAction = Lip.Sdk.Engine.PlannedActions;
-using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
+using PlannedAction = Lip.Sdk.Internal.Engine.PlannedActions;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// The engine of the unified design: the kinds of the keys of "deps", the game as a virtual
-/// dependency that the host installs (Lip.Sdk.Host.IGameProvider) once it lets the operation
-/// (Lip.Sdk.Host.IConfirmer) and never removes, the repositories of LiteLDev read like any other,
+/// dependency that the host installs (Lip.Sdk.IGameProvider) once it lets the operation
+/// (Lip.Sdk.IConfirmer) and never removes, the repositories of LiteLDev read like any other,
 /// and the operations beside install, uninstall, update and list.
 public class EngineTests {
   private const string LeviLamina = "github.com/LiteLDev/LeviLamina";
   private const string Pack = "example.com/pack";
-  private static readonly OperationOptions _accept = new(AcceptEula: true);
+  private static readonly McmodOperationOptions _accept = new(AcceptEula: true);
 
   #region Dependency kinds
 
@@ -122,7 +119,7 @@ public class EngineTests {
     WorkspaceHarness ws = GameWorkspace(depKey);
 
     // Act
-    await ws.Service.Install([Pack], new OperationOptions(DryRun: true));
+    await ws.Service.Install([Pack], new McmodOperationOptions(DryRun: true));
 
     // Assert: the host was asked which game the workspace has, and installs nothing; the plan
     // names the game and LeviLamina, whose versions are its version tags; no repository of the
@@ -229,11 +226,11 @@ public class EngineTests {
       ["needs.txt"] = "needs",
     });
     SemVersion game = SemVersion.Parse("1.21.0");
-    await ws.Service.Setup(new SetupRequest(game, GameBuild.Linux, Loader: false), _accept);
+    await ws.Service.Setup(new McmodSetupRequest(game, GameBuild.Linux, Loader: false), _accept);
 
     // Act
     await ws.Service.Install(["example.com/needs"], _accept);
-    await ws.Service.Setup(new SetupRequest(game, GameBuild.Windows, Loader: false), _accept);
+    await ws.Service.Setup(new McmodSetupRequest(game, GameBuild.Windows, Loader: false), _accept);
 
     // Assert: the Linux server satisfies the package; the Windows server of the same version
     // then replaces it.
@@ -260,7 +257,7 @@ public class EngineTests {
 
     // Act
     await ws.Service.Setup(
-        new SetupRequest(SemVersion.Parse("1.21.0-patch.5"), GameBuild.Windows, Loader: false),
+        new McmodSetupRequest(SemVersion.Parse("1.21.0-patch.5"), GameBuild.Windows, Loader: false),
         _accept);
 
     // Assert
@@ -326,13 +323,13 @@ public class EngineTests {
   public async Task List_GameTheHostReports_IsTheGameOfTheWorkspace() {
     // Arrange: the state file records 1.21.0, the host has 1.21.130.
     WorkspaceHarness ws = new(withGame: true, hostGame: false);
-    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "")!, "", Lip.Sdk.Host.HostEnvironment.NullReporter, TestContext.Current.CancellationToken);
+    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "")!, "", Lip.Sdk.Internal.Infrastructure.HostContext.NullReporter, TestContext.Current.CancellationToken);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await ws.List();
+    IReadOnlyList<McmodInstalledPackage> packages = await ws.List();
 
     // Assert
-    InstalledPackage game = Assert.Single(packages);
+    McmodInstalledPackage game = Assert.Single(packages);
     Assert.Equal((VirtualGame.Id, "1.21.130"), (game.Identity, game.Version));
   }
 
@@ -442,7 +439,7 @@ public class EngineTests {
   public async Task Install_NoDependencies_InstallsThePackageAlone() {
     // Arrange: the workspace has the game, but not LeviLamina.
     WorkspaceHarness ws = GameWorkspace("minecraft");
-    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "windows")!, "windows", Lip.Sdk.Host.HostEnvironment.NullReporter, TestContext.Current.CancellationToken);
+    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "windows")!, "windows", Lip.Sdk.Internal.Infrastructure.HostContext.NullReporter, TestContext.Current.CancellationToken);
 
     // Act
     await ws.Service.Install([Pack], _accept with { NoDependencies = true });

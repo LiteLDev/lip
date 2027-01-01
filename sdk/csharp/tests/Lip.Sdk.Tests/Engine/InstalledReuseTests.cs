@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Engine;
+using Lip.Sdk.Internal.Engine;
 
 namespace Lip.Sdk.Tests.Engine;
 

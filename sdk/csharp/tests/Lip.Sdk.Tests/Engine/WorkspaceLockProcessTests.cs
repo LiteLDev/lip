@@ -1,6 +1,5 @@
-using Lip.Sdk.Engine;
-using Lip.Sdk.Tests.PackageFile;
-using SdkEngine = Lip.Sdk.Engine.Engine;
+using Lip.Sdk.Internal.Engine;
+using Lip.Sdk.Tests.Storage;
 
 namespace Lip.Sdk.Tests.Engine;
 
@@ -29,7 +28,7 @@ public sealed class WorkspaceLockProcessTests : IDisposable {
   }
 
   private Task<string> Start(
-      SdkEngine engine, string op, string request, CancellationToken? token = null) =>
+      WorkspaceLip engine, string op, string request, CancellationToken? token = null) =>
       Task.Run(() => _ws.Outcome(engine, new ConcurrentCall(op, [request]), token ?? Ct), Ct);
 
   private async Task AssertWaiting(Task<string> call) {
@@ -46,7 +45,7 @@ public sealed class WorkspaceLockProcessTests : IDisposable {
   [InlineData("releaseLocalOwner", "a")]
   public async Task Held_CallFailsAtOnce(string op, string request) {
     SkipWhereLocksAreOneKind();
-    SdkEngine engine = _ws.Open(concurrent: false);
+    WorkspaceLip engine = _ws.Open(concurrent: false);
 
     using (StartHolder()) {
       Assert.Equal(ErrorCodes.PkgWorkspaceLocked, await Start(engine, op, request));

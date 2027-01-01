@@ -1,6 +1,5 @@
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.PackageFile;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
@@ -15,7 +14,7 @@ public class PkgMigrateCommand(LipWorkspace workspace, IUserInteraction userInte
 
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    await PackageFile.MigrateAsync(
+    await LipClient.MigratePackageAsync(
         _workspace.WorkspaceRoot, new UserInteractionAsker(_userInteraction), cancellationToken);
     await _userInteraction.PrintSuccess("Migrated tooth.json to lip.toml.");
     return 0;

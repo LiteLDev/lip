@@ -6,7 +6,7 @@ lip-userspace - the per-user directories, the cache, the data directory, and the
 
 # DESCRIPTION
 
-This page binds *lip*, the host of its workspaces. An SDK computes no directory of the system: it uses the directories that its host gives it (*lip-sdk*(3), "Host interfaces", *Environment*), which for *lip* are those below; a launcher gives directories of its own, which are not defined here. An SDK follows "Cache" in the cache directory that its host gives.
+This page binds *lip*, the host of its workspaces. An SDK computes no directory of the system: it uses the directories that its host gives it (*lip-sdk*(3), "Host", *Environment*), which for *lip* are those below; a launcher gives directories of its own, which are not defined here. An SDK follows "Cache" in the cache directory that its host gives.
 
 ## Directories
 
