@@ -5,7 +5,7 @@
 # maps.
 -keepattributes Signature,InnerClasses,EnclosingMethod
 
-# The LeviLamina loader index wire DTOs used by Engine.setup / Engine.planSetup.
+# The LeviLamina loader index wire DTOs used by Lip.setup / Lip.planSetup.
 -keep class org.levimc.lip.internal.LoaderIndexWire$* { <fields>; <init>(); }
 
 # Hook commands are killed with their descendants through java.lang.ProcessHandle only where the runtime has it, as a
