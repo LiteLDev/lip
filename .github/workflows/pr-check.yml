@@ -3,14 +3,19 @@ name: PR Check
 # Runs path-filtered PR checks on Linux and Windows by delegating to _check.yml (mode=pr).
 on:
   pull_request:
+    branches:
+      - main
+      - 'release/*'
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# _check.yml asks for actions: read, which only mode=full uses.
 permissions:
   contents: read
+  actions: read
 
 jobs:
   check:

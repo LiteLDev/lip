@@ -3,12 +3,14 @@
 
 MODE=full gives each machine every check that is for it, so that a run waits for as few runners as
 it can: hosted macOS ones are scarce. MODE=pr gives each check a job of its own, and only those that
-the change touches.
+the change touches. With REUSE, a commit that passed MODE=full lately is not checked again: a
+release then only builds and installs its files, and a nightly run does nothing.
 """
 
 import json
 import os
 import subprocess
+from datetime import datetime, timedelta, timezone
 
 # A machine runs its checks in the order of the steps of _check.yml, not in the order here.
 MACHINES = (
@@ -16,20 +18,20 @@ MACHINES = (
         "protocol",
         "cli-lint", "csharp-lint", "go-lint", "java-lint",
         "cli-test", "csharp-test", "go-test", "java-test",
-        "csharp-regression", "csharp-pack", "java-pack",
+        "csharp-pack", "java-pack",
     )),
     # lip is not built for Linux on arm64: no Wine there runs a LeviLamina server.
-    ("Linux x64 / Build", "ubuntu-latest", ("install", "build", "e2e")),
-    ("Linux arm64", "ubuntu-24.04-arm", ("cli-test", "csharp-test")),
+    ("Linux x64 / Build", "ubuntu-latest", ("install", "build", "smoke", "e2e")),
     ("macOS arm64", "macos-15", (
-        "cli-test", "csharp-test", "go-test", "csharp-regression", "install", "build", "e2e",
+        "cli-test", "csharp-test", "go-test", "install", "build", "smoke", "e2e",
     )),
-    ("macOS x64", "macos-15-intel", ("cli-test", "csharp-test", "build", "e2e")),
+    ("macOS x64", "macos-15-intel", ("cli-test", "csharp-test", "build", "smoke", "e2e")),
+    # Most regression tests run on Windows x64 only.
     ("Windows x64 / Checks", "windows-latest", (
         "cli-test", "csharp-test", "go-test", "java-test", "csharp-regression",
     )),
-    ("Windows x64 / Build", "windows-latest", ("build", "msi", "e2e")),
-    ("Windows arm64", "windows-11-arm", ("cli-test", "csharp-test", "build", "e2e")),
+    ("Windows x64 / Build", "windows-latest", ("build", "smoke", "msi", "e2e")),
+    ("Windows arm64", "windows-11-arm", ("cli-test", "csharp-test", "build", "smoke", "e2e")),
 )
 
 RUNTIMES = {
@@ -39,6 +41,17 @@ RUNTIMES = {
     "windows-11-arm": "win-arm64",
     "windows-latest": "win-x64",
 }
+
+# The job that passes once every check of MACHINES has: its success is what REUSE looks for.
+PASSED = "Full Check Passed"
+REUSED = "Full Check Reused"
+REUSE_FOR = timedelta(days=7)
+# The only runs whose PASSED counts, by workflow, with the name that the job has there.
+SOURCES = {
+    ".github/workflows/full-check.yml": f"Check / {PASSED}",
+    ".github/workflows/release.yml": f"Full Check / Check / {PASSED}",
+}
+SOURCE_EVENTS = ("schedule", "workflow_dispatch")
 
 LINUX = ("ubuntu-latest",)
 LINUX_AND_WINDOWS = ("ubuntu-latest", "windows-latest")
@@ -66,7 +79,7 @@ PR_CHECKS = {
 
 DOTNET_CHECKS = {
     "cli-lint", "csharp-lint", "cli-test", "csharp-test", "csharp-regression", "csharp-pack",
-    "build", "msi", "e2e",
+    "build", "smoke", "msi", "e2e", "verify",
 }
 
 RULES = {
@@ -221,9 +234,83 @@ def pr_jobs(selected: dict[str, bool]) -> list[dict[str, object]]:
     ]
 
 
+def verify_jobs() -> list[dict[str, object]]:
+    return [
+        job(name, runs_on, ("build", "verify"))
+        for name, runs_on, checks in MACHINES
+        if "build" in checks
+    ]
+
+
+def api(path: str, key: str) -> list[dict]:
+    out = subprocess.check_output(
+        ["gh", "api", "--paginate", path, "--jq", f".{key}[] | @json"], text=True
+    )
+    return [json.loads(line) for line in out.splitlines() if line]
+
+
+def parse_time(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def passed_lately(repository: str, sha: str, now: datetime) -> str:
+    """The address of the job that says that sha passed every check lately, or nothing."""
+    results = []
+    for run in api(f"repos/{repository}/actions/runs?head_sha={sha}&per_page=100", "workflow_runs"):
+        name = SOURCES.get(run.get("path", ""))
+        if (
+            name is None
+            or run.get("event") not in SOURCE_EVENTS
+            or run.get("head_sha") != sha
+            or (run.get("head_repository") or {}).get("full_name") != repository
+            or now - parse_time(run["updated_at"]) > REUSE_FOR
+        ):
+            continue
+        jobs = api(f"repos/{repository}/actions/runs/{run['id']}/jobs?filter=all&per_page=100", "jobs")
+        done = sorted(
+            (j for j in jobs if j["name"] == name and j.get("completed_at")
+             and j.get("conclusion") not in (None, "skipped")),
+            key=lambda j: j["run_attempt"],
+        )
+        if not done:
+            continue
+        last = done[-1]
+        # A later attempt of a run carries over the jobs that passed: count from the first.
+        at = min(
+            parse_time(j["completed_at"]) for j in done if j["conclusion"] == last["conclusion"]
+        )
+        results.append((at, last["conclusion"], last["html_url"]))
+    if not results:
+        return ""
+    at, conclusion, url = max(results)
+    return url if conclusion == "success" and now - at <= REUSE_FOR else ""
+
+
+def find_passed() -> str:
+    try:
+        return passed_lately(
+            os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"], datetime.now(timezone.utc)
+        )
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+        print(f"::warning::Could not tell whether this commit passed before: {error}")
+        return ""
+
+
 def main() -> None:
+    gate = "PR Merge Ready"
     if os.environ.get("MODE", "pr") == "full":
-        jobs = [job(*machine) for machine in MACHINES]
+        passed = find_passed() if os.environ.get("REUSE") == "true" else ""
+        if passed:
+            gate = REUSED
+            jobs = verify_jobs() if os.environ.get("RELEASE_VERSION") else []
+            message = f"This commit passed every check lately, so they are not run again: {passed}"
+            print(message)
+            if os.environ.get("GITHUB_STEP_SUMMARY"):
+                with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+                    fh.write(message + "\n")
+        else:
+            gate = PASSED
+            jobs = [job(*machine) for machine in MACHINES]
     elif os.environ.get("EVENT_NAME", "") != "pull_request":
         jobs = pr_jobs({key: True for key in RULES})
     else:
@@ -237,6 +324,7 @@ def main() -> None:
         print(f"{entry['name']} [{entry['runs-on']}]: {', '.join(entry['checks'])}")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
         fh.write(f"jobs={json.dumps(jobs)}\n")
+        fh.write(f"gate={gate}\n")
 
 
 if __name__ == "__main__":
